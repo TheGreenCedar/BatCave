@@ -1,5 +1,15 @@
 # Native UI evidence
 
+## BatCave 0.2.1 on Apple Silicon, December 12, 2026
+
+The [illustrated guide](docs/live-layout.md) follows a disk reading into an exited process. At 13:50:51, History listed 884 processes. Opening PID 62787 kept that time across CPU, memory, I/O and network. Closing the panel returned to the same reading.
+
+Opening PID 59939 from that list and expanding CPU left one CPU graph with memory, I/O and network below. The selected time stayed at 13:50:51.
+
+![CPU expanded once for PID 59939 with the other three graphs aligned below it](docs/images/batcave-021-expanded-macos.jpg)
+
+These native captures come from the [notarized Mac candidate](https://github.com/TheGreenCedar/BatCave/actions/runs/49004409043) at `cc81ae4`, running on macOS 27.2.1 with live readings and isolated settings. Gatekeeper accepted the extracted app. Its executable SHA-256 was `cb2d1c441ec28765eb1c8bf801b1e42adc038ed2beb42a3eb639f7a005661d49`. The Windows and Mac captures below document earlier builds.
+
 ## View navigation regression, September 27, 2026
 
 The installed `c54363d344e8b65459e9515b5a0c77ff931814bd` candidate exposed a compact-view navigation defect. At 720-pixel content width with enlarged text, Return on the focused Leading workloads action replaced Overview with Explore while retaining the outer document scroll. The client area showed the theme background and scrollbar. One Ctrl+Home restored the rendered Explore view without reload or a process-generation change; this observation does not establish a WebView crash.

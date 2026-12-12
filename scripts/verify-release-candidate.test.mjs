@@ -139,10 +139,11 @@ function windowsStoreFixture(tag = stableTag) {
 test("accepts primary-only trust only for the exact approved WebView payload", () => {
   const signing = windowsSigningFixture();
   const webView = signing.files.find(({ name }) => name === "MicrosoftEdgeWebView2RuntimeInstaller.exe");
-  webView.sha256 = "sha256:3505a37b54a294c2bc423b30d6c02cd33a2e58dbcdc7e03b50d7a4112746c986";
+  webView.sha256 = "sha256:00e9d4b9a1fc262393234092f4aa5ec565479caed2801d2df01634a7429674eb";
   webView.signtool_policy = "pa_primary_0";
   assert.equal(validateWindowsSigningInventory(signing, stableTag, sourceSha, contractAssets()), signing);
   for (const [label, mutate, error] of [
+    ["previous installer", (file) => file.sha256 = "sha256:3505a37b54a294c2bc423b30d6c02cd33a2e58dbcdc7e03b50d7a4112746c986", /not fully verified/u],
     ["digest", (file) => file.sha256 = `sha256:${"e".repeat(64)}`, /not fully verified/u],
     ["publisher", (file) => file.publisher_subject = "CN=EdgeBuild", /trusted Microsoft signature/u],
     ["timestamp", (file) => file.rfc3161_timestamp_utc = null, /invalid timestamp/u],

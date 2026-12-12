@@ -18,7 +18,7 @@ const FOUNDRY_CORE_NAME = "Microsoft.AI.Foundry.Local.Core.dll";
 const FOUNDRY_CORE_SOURCE_SHA256 =
   "sha256:316a50a492180b192c2cae06f791bbe8c6e66c096a7415c642a599d1735666ea";
 const WEBVIEW_PRIMARY_SIGNATURE_SHA256 =
-  "sha256:3505a37b54a294c2bc423b30d6c02cd33a2e58dbcdc7e03b50d7a4112746c986";
+  "sha256:00e9d4b9a1fc262393234092f4aa5ec565479caed2801d2df01634a7429674eb";
 
 function exactObjectKeys(value, expected, owner) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
