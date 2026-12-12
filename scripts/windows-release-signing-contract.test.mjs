@@ -19,7 +19,7 @@ const json = (file) => JSON.parse(read(file));
 const sourceSha = "0123456789abcdef0123456789abcdef01234567";
 const webViewException = {
   name: "MicrosoftEdgeWebView2RuntimeInstaller.exe",
-  sha256: "3505a37b54a294c2bc423b30d6c02cd33a2e58dbcdc7e03b50d7a4112746c986",
+  sha256: "00e9d4b9a1fc262393234092f4aa5ec565479caed2801d2df01634a7429674eb",
   signature_index: 0,
 };
 
