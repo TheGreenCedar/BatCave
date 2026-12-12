@@ -46,7 +46,9 @@ The [versioned machine contract](evidence/releases/platform-support-contract.v1.
 | `debian-12-x86_64-glibc` | Debian `12`+ | `x86_64`, glibc | deb, AppImage | `source_enforced` | `pending` |
 | `macos-12-arm64` | macOS `12.0`+ | Apple Silicon `arm64` | DMG, updater archive | `source_enforced` | `pending` |
 
-`source_enforced` means repository, build, configuration, metadata, and extraction-only package checks agree with the contract. It is not native install or runtime proof. Linux builders are pinned to `ubuntu-22.04`; package inspection requires x86-64 ELF payloads, no required symbol newer than `GLIBC_2.35`, and deb dependencies on `libgtk-3-0` and `libwebkit2gtk-4.1-0`.
+`source_enforced` covers source, build and package checks. Native installation and runtime checks are separate. Linux builders use `ubuntu-22.04`. Package inspection requires x86-64 ELF payloads, no required symbol newer than `GLIBC_2.35`, and deb dependencies on `libgtk-3-0` and `libwebkit2gtk-4.1-0`.
+
+Both packages use the host’s `libwayland-client.so.0`. Shipping the build machine’s copy can prevent newer Mesa drivers from opening a display, leaving a blank window. The package check rejects that file in the extracted payload.
 
 Windows Server, Windows ARM64, Linux ARM64, macOS Intel `x86_64`, musl, unlisted Linux distributions, and unlisted package/host combinations are explicit non-claims. Benchmark scripts accepting an architecture label do not create platform support. macOS validation rejects warnings for the `aarch64-apple-darwin` target, and bundle verification requires an `arm64` Mach-O slice without an Intel slice, but oldest-supported macOS native proof remains pending.
 

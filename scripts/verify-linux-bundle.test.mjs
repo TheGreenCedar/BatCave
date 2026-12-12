@@ -135,6 +135,10 @@ if [[ "\${BATCAVE_TEST_SCENARIO:-}" == "extra_elf_glibc_236" ]]; then
   printf '\\177ELFfixture' > "$destination/usr/lib/batcave-extra.so"
   chmod 644 "$destination/usr/lib/batcave-extra.so"
 fi
+if [[ "\${BATCAVE_TEST_SCENARIO:-}" == "bundled_wayland_client" ]]; then
+  mkdir -p "$destination/usr/lib"
+  printf '\\177ELFfixture' > "$destination/usr/lib/libwayland-client.so.0"
+fi
 `,
   );
   writeExecutable(
@@ -255,6 +259,7 @@ test("filename mismatch reports the Cargo version", () => {
 });
 
 const hostileCases = [
+  ["rejects an AppImage that shadows the host Wayland client", "bundled_wayland_client", /libwayland-client\.so\.0/u],
   ["rejects malformed deb metadata", "malformed_metadata", /field Version is missing or malformed/u],
   ["rejects the wrong deb architecture", "wrong_deb_arch", /Expected deb architecture amd64, found arm64/u],
   ["rejects a missing GTK3 dependency", "missing_gtk", /must include GTK3 package libgtk-3-0/u],
