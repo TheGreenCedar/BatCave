@@ -10,9 +10,9 @@
 
 [Download BatCave](https://github.com/TheGreenCedar/BatCave/releases/latest) · [Release notes](https://github.com/TheGreenCedar/BatCave/releases) · [How to read the graphs](docs/live-layout.md)
 
-**Overview** shows CPU, memory, disk and network activity alongside your machine details. Select a resource to see the five processes or groups using the most.
+**Overview** shows CPU, memory, disk and network activity. Select a resource to see which apps and processes use the most.
 
-![BatCave Overview on macOS with Memory selected. The top five processes and groups appear beside the machine details.](docs/images/batcave-021-overview-macos.jpg)
+![BatCave Overview on macOS with Memory selected. The top five processes and groups appear beside the machine details.](docs/images/batcave-022-overview-macos.jpg)
 
 ## Follow a spike
 
