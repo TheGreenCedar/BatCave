@@ -140,6 +140,8 @@ SectionEnd
       probe,
       /(?:ReadRegStr \$Webview2Version|ExecWait "\$Webview2InstallerPath)/u,
     );
+    // Keep Tauri's UTF-8 byte order mark at the start of its own file.
+    await writeFile(resolve(root, "webview2.nsh"), probe);
     await writeFile(
       resolve(root, "webview-probe.nsi"),
       `
@@ -156,7 +158,7 @@ Var UpdateMode
 Section
   ReadEnvStr $UpdateMode "TEST_UPDATE"
 SectionEnd
-${probe}
+!include "webview2.nsh"
 `,
     );
     execFileSync(compiler, ["-V2", "webview-probe.nsi"], { cwd: root });
