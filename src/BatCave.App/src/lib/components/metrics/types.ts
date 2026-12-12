@@ -8,7 +8,6 @@ export interface ResourceSummaryOption {
   supportingMetrics: { label: string; value: string }[];
   statusLabel: string;
   shortStatusLabel: string;
-  values: number[];
   max: number;
   stroke: string;
   fill: string;

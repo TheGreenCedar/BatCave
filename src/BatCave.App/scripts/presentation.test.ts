@@ -920,7 +920,11 @@ test("group metric values require publishable coverage", () => {
   assert.equal(displayGroupMetricValue(10, native, { available: 2, total: 2 }, String), "10");
   assert.equal(
     displayGroupMetricValue(10, unknown, { available: 1, total: 2 }, String),
-    "10 · 1/2 · limited",
+    "10 · 1/2",
+  );
+  assert.equal(
+    displayGroupMetricValue(10, unknown, { available: 2, total: 2 }, String),
+    "10 · limited",
   );
   assert.equal(displayGroupMetricValue(10, estimated, { available: 2, total: 2 }, String), "10");
   assert.equal(displayGroupMetricValue(0, held, { available: 0, total: 2 }, String), "Pending");

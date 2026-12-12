@@ -1,3 +1,11 @@
+import {
+  displayGroupMetricValue,
+  displayProcessMetricValue,
+  formatBytes,
+  formatPercent,
+  formatRate,
+  processMemoryTitle,
+} from "./format.ts";
 import type {
   GroupDetail,
   MetricCoverage,
@@ -24,8 +32,10 @@ export type SortKey =
   | "status"
   | "threads";
 
+type WorkloadMetric = "cpu" | "memory" | "io" | "network";
+
 export interface ProcessColumn {
-  key: SortKey;
+  key: "name" | WorkloadMetric;
   label: string;
   description?: string;
   metric?: boolean;
@@ -115,18 +125,14 @@ export const sortOptions: SortOption[] = [
  * Ranking sorts by a 5-sample moving average computed in the runtime, and the
  * emitted rows display those same averages.
  */
-export function rankingWindowNote(sampleIntervalMs: number): string {
-  return sampleIntervalMs === 1000
-    ? "CPU, disk and network show 5-second averages; new processes join the ranking after 3 seconds."
-    : "CPU, disk and network show averages of the last 5 samples; new processes join the ranking after 3 samples.";
-}
+export const rankingWindowNote =
+  "CPU, I/O and network average available readings from the last five samples. Apps join ranked sorting after three samples.";
 
 export const processColumns: ProcessColumn[] = [
   { key: "name", label: "Workload", description: "App or process name" },
-  { key: "attention", label: "Status" },
   {
     key: "cpu",
-    label: "CPU",
+    label: "CPU / core",
     description: "CPU use, one logical core = 100%",
     metric: true,
   },
@@ -134,7 +140,7 @@ export const processColumns: ProcessColumn[] = [
   {
     key: "io",
     label: "I/O",
-    description: "Disk read + write per second",
+    description: "Process reads and writes per second, including cached data",
     metric: true,
   },
   {
@@ -145,24 +151,55 @@ export const processColumns: ProcessColumn[] = [
   },
 ];
 
-export function countWorkloadRows(rows: ProcessViewRow[]): number {
-  return rows.filter((row) => row.kind === "group" || !row.is_grouped).length;
+export function processCountText(count: number): string {
+  return `${count} ${count === 1 ? "process" : "processes"}`;
+}
+
+export function workloadReading(row: ProcessViewRow, metric: WorkloadMetric, missing = false) {
+  if (missing) return { label: metric === "cpu" ? "Previous" : "—", title: "" };
+  const detail = row.detail;
+  const values = row.kind === "group" ? row.detail : row.detail.process;
+  const value = {
+    cpu: values.cpu_percent,
+    memory: values.memory_bytes,
+    io: detail.io_bps,
+    network: detail.network_bps,
+  }[metric];
+  const format = metric === "cpu" ? formatPercent : metric === "memory" ? formatBytes : formatRate;
+  const quality = values.quality?.[metric];
+  const label =
+    row.kind === "group"
+      ? displayGroupMetricValue(value, quality, row.detail.coverage[metric], format)
+      : displayProcessMetricValue(value, quality, format);
+  const title =
+    metric === "memory" && row.kind === "process"
+      ? processMemoryTitle(row.detail.process)
+      : (quality?.message ?? "");
+  return { label, title };
+}
+
+export function countWorkloadRows(rows: ProcessViewRow[], stale?: ReadonlySet<string>): number {
+  return rows.filter(
+    (row) => (row.kind === "group" || !row.is_grouped) && !stale?.has(processViewRowKey(row)),
+  ).length;
 }
 
 export function processCountLabel(
-  visibleCount: number,
+  matches: number,
   totalCount: number,
   mode: ProcessFocusMode,
   filterText: string,
+  displayed: number,
 ): string {
   const scope = filterText.trim()
-    ? "matching workloads"
+    ? "matching "
     : mode === "attention"
-      ? "active workloads"
+      ? "active "
       : mode === "io"
-        ? "I/O workloads"
-        : "workloads";
-  return `${visibleCount} ${scope}${totalCount > 0 ? ` · ${totalCount} processes sampled` : ""}`;
+        ? "I/O "
+        : "";
+  const count = displayed < matches ? `${displayed} of ${matches}` : matches;
+  return `${count} ${scope}${matches === 1 ? "workload" : "workloads"}${totalCount > 0 ? ` · ${processCountText(totalCount)} sampled` : ""}`;
 }
 
 export function processStatusLabel(status: string): string {
@@ -207,7 +244,9 @@ export function processViewRowKey(row: ProcessViewRow): string {
 
 export function processRowSecondaryLabel(row: ProcessViewRow): string | null {
   if (row.kind === "group") {
-    return String(row.detail.process_count);
+    return row.root_pid
+      ? `PID ${row.root_pid} · ${row.detail.process_count}`
+      : String(row.detail.process_count);
   }
 
   if (row.is_grouped) {
@@ -513,64 +552,29 @@ export function settleProcessRanking(
   incoming: ProcessViewRow[],
   now: number,
   lastSettledAt: number,
-  settleIntervalMs = 10_000,
-  isNearTie?: (a: ProcessViewRow, b: ProcessViewRow) => boolean,
+  settleIntervalMs: number,
+  isNearTie: (a: ProcessViewRow, b: ProcessViewRow) => boolean,
 ): RankingSettle {
-  const incomingByKey = new Map(incoming.map((row) => [processViewRowKey(row), row] as const));
-  const currentKeys = new Set(current.map(processViewRowKey));
+  const reset = { rows: incoming, settledAt: now };
+  if (now - lastSettledAt >= settleIntervalMs) return reset;
 
-  const survivors = current.flatMap((row) => {
-    const next = incomingByKey.get(processViewRowKey(row));
-    return next ? [next] : [];
-  });
-  const commonIncoming = incoming.filter((row) => currentKeys.has(processViewRowKey(row)));
-
-  if (survivors.length === 0) {
-    return { rows: incoming, settledAt: now };
+  // Only Overview's five leaders settle. Keep surviving neighbors in their
+  // old order if every pair that changed places is still near a tie.
+  const oldPosition = new Map(current.map((row, i) => [processViewRowKey(row), i]));
+  const common = incoming.filter((row) => oldPosition.has(processViewRowKey(row)));
+  if (common.length === 0) return reset;
+  const position = (row: ProcessViewRow) => oldPosition.get(processViewRowKey(row))!;
+  for (const [i, row] of common.entries()) {
+    for (const earlier of common.slice(0, i)) {
+      if (position(earlier) > position(row) && !isNearTie(earlier, row)) return reset;
+    }
   }
 
-  const survivorIndexByKey = new Map(
-    survivors.map((row, index) => [processViewRowKey(row), index] as const),
+  common.sort((a, b) => position(a) - position(b));
+  let next = 0;
+  const rows = incoming.map((row) =>
+    oldPosition.has(processViewRowKey(row)) ? common[next++] : row,
   );
-  if (isNearTie) {
-    // The held order survives only when every inversion it shows relative to
-    // the incoming order is a near-tie; any larger inversion adopts immediately.
-    for (let index = 0; index < commonIncoming.length; index += 1) {
-      for (let earlier = 0; earlier < index; earlier += 1) {
-        const incomingEarlier = commonIncoming[earlier];
-        const incomingLater = commonIncoming[index];
-        const earlierSurvivor = survivorIndexByKey.get(processViewRowKey(incomingEarlier));
-        const laterSurvivor = survivorIndexByKey.get(processViewRowKey(incomingLater));
-        if (
-          earlierSurvivor !== undefined &&
-          laterSurvivor !== undefined &&
-          earlierSurvivor > laterSurvivor &&
-          !isNearTie(incomingEarlier, incomingLater)
-        ) {
-          return { rows: incoming, settledAt: now };
-        }
-      }
-    }
-  } else {
-    for (let index = 0; index < commonIncoming.length; index += 1) {
-      const survivorIndex = survivorIndexByKey.get(processViewRowKey(commonIncoming[index]));
-      if (survivorIndex === undefined || Math.abs(index - survivorIndex) > 1) {
-        return { rows: incoming, settledAt: now };
-      }
-    }
-  }
-
-  if (now - lastSettledAt >= settleIntervalMs) {
-    return { rows: incoming, settledAt: now };
-  }
-
-  const rows = [...survivors];
-  for (let index = 0; index < incoming.length; index += 1) {
-    const row = incoming[index];
-    if (!currentKeys.has(processViewRowKey(row))) {
-      rows.splice(Math.min(index, rows.length), 0, row);
-    }
-  }
   return { rows, settledAt: lastSettledAt };
 }
 
@@ -579,9 +583,54 @@ export function rankingNearTie(floor: number): (a: number, b: number) => boolean
   return (a, b) => Math.abs(a - b) <= Math.max(floor, 0.15 * Math.max(Math.abs(a), Math.abs(b)));
 }
 
+// A matching family includes every sibling. In individual mode, only matches
+// appear, with their own readings and PID, irrespective of the parent's rank.
+export function individualRows(
+  rows: ProcessViewRow[],
+  key: SortKey,
+  direction: SortDirection,
+  search: string,
+): ProcessViewRow[] {
+  const needle = search.trim().toLowerCase();
+  const factor = direction === "asc" ? 1 : -1;
+  const individuals = rows.flatMap((row) => {
+    if (row.kind !== "process") return [];
+    const p = row.detail.process;
+    if (needle && ![p.name, p.pid, p.exe].some((value) => value.toLowerCase().includes(needle)))
+      return [];
+    const metric = key === "io" || key === "network" || key === "memory" ? key : "cpu";
+    const quality = p.quality?.[metric]?.quality;
+    const value =
+      metric === "cpu"
+        ? p.cpu_percent
+        : metric === "memory"
+          ? p.memory_bytes
+          : metric === "io"
+            ? row.detail.io_bps
+            : row.detail.network_bps;
+    return [
+      { row, p, value: quality && quality !== "unavailable" && quality !== "held" ? value : null },
+    ];
+  });
+  return individuals
+    .sort((a, b) => {
+      if (key === "name")
+        return factor * a.p.name.localeCompare(b.p.name) || Number(a.p.pid) - Number(b.p.pid);
+      if ((a.value === null) !== (b.value === null)) return a.value === null ? 1 : -1;
+      return factor * ((a.value ?? 0) - (b.value ?? 0)) || Number(a.p.pid) - Number(b.p.pid);
+    })
+    .map(({ row, p }) => ({
+      ...row,
+      is_grouped: false,
+      is_child: false,
+      group_category: "PID " + p.pid,
+    }));
+}
+
 export function windowProcessViewRows(
   rows: ProcessViewRow[],
   visibleRowLimit: number,
+  offset = 0,
 ): ProcessViewRow[] {
   const windowed: ProcessViewRow[] = [];
   let visibleRowCount = 0;
@@ -589,49 +638,33 @@ export function windowProcessViewRows(
   for (const row of rows) {
     const isVisibleByDefault = row.kind === "group" || !row.is_grouped;
     if (isVisibleByDefault) {
-      if (visibleRowCount >= Math.max(1, visibleRowLimit)) {
+      if (visibleRowCount >= offset + Math.max(1, visibleRowLimit)) {
         break;
       }
       visibleRowCount += 1;
     }
 
-    windowed.push(row);
+    if (visibleRowCount > offset) windowed.push(row);
   }
 
   return windowed;
-}
-
-export function prepareProcessViewRows(
-  rows: ProcessViewRow[],
-  selection: string,
-  visibleRowLimit: number,
-): { rows: ProcessViewRow[]; selection: string } {
-  const windowedRows = windowProcessViewRows(rows, visibleRowLimit);
-  return {
-    rows: windowedRows,
-    selection: reconcileWorkloadSelection(windowedRows, selection),
-  };
 }
 
 export function workloadSelectionMatchesRow(row: ProcessViewRow, selection: string): boolean {
   return row.detail.workload_id === selection;
 }
 
-export function workloadSelectionHighlightsRow(
-  rows: ProcessViewRow[],
-  row: ProcessViewRow,
-  selection: string,
-): boolean {
-  if (workloadSelectionMatchesRow(row, selection) || row.kind === "process") {
-    return workloadSelectionMatchesRow(row, selection);
-  }
+export function selectedGroupKey(rows: ProcessViewRow[], selection: string): string | undefined {
+  const row = rows.find((row) => workloadSelectionMatchesRow(row, selection));
+  return row?.kind === "process" && row.is_grouped ? row.group_key : undefined;
+}
 
-  return rows.some(
-    (candidate) =>
-      candidate.kind === "process" &&
-      candidate.group_key === row.detail.group_key &&
-      workloadSelectionMatchesRow(candidate, selection),
-  );
+export function inspectionLabel(row: ProcessViewRow, stale: boolean): string {
+  const name =
+    row.kind === "group"
+      ? `${row.detail.label} group${row.root_pid ? ", PID " + row.root_pid : ""}`
+      : `${row.detail.process.name}, PID ${row.detail.process.pid}`;
+  return `Inspect ${name}${stale ? ". Previous listing" : ""}`;
 }
 
 export class ProcessInteraction {
@@ -645,7 +678,7 @@ export class ProcessInteraction {
 }
 
 export function shouldHoldProcessOrder(interaction: {
-  view: "overview" | "explore";
+  view: import("./monitor.ts").AppView;
   interacting: boolean;
 }): boolean {
   return interaction.view === "explore" && interaction.interacting;
@@ -654,38 +687,44 @@ export function shouldHoldProcessOrder(interaction: {
 export interface RankedRows {
   rows: ProcessViewRow[];
   updateAvailable: boolean;
-  /** Keys of rows kept in place although they vanished from `incoming`. */
-  exitedKeys: Set<string>;
+  /** No matching live row or membership. This does not establish an exit. */
+  staleKeys: Set<string>;
 }
 
 export function advanceProcessRanking(
   current: ProcessViewRow[],
   incoming: ProcessViewRow[],
   held: boolean,
+  limit?: number,
+  offset = 0,
 ): RankedRows {
-  if (!held) return { rows: incoming, updateAvailable: false, exitedKeys: new Set() };
+  const next = limit === undefined ? incoming : windowProcessViewRows(incoming, limit, offset);
+  const staleKeys = new Set<string>();
+  if (!held || current.length === 0) return { rows: next, updateAvailable: false, staleKeys };
 
-  const incomingByKey = new Map(incoming.map((row) => [processViewRowKey(row), row] as const));
-  const exitedKeys = new Set<string>();
-  const stable = current.map((row) => {
-    const next = incomingByKey.get(processViewRowKey(row));
-    if (next) return next;
-    // Ghost: keep the last known row object so nothing shifts under the cursor.
-    exitedKeys.add(processViewRowKey(row));
+  // Hold positions, never readings. A row below the display limit can still be live.
+  const byId = new Map(incoming.map((row) => [processViewRowKey(row), row]));
+  // Group IDs already include every member. A process may retain its own
+  // identity when it moves, but its previous placement is no longer live.
+  const rows = current.map((row) => {
+    const key = processViewRowKey(row);
+    const fresh = byId.get(key);
+    if (
+      fresh &&
+      (row.kind === "group" ||
+        (fresh.kind === "process" &&
+          row.is_grouped === fresh.is_grouped &&
+          (!row.is_grouped || row.group_key === fresh.group_key)))
+    )
+      return fresh;
+    staleKeys.add(key);
     return row;
   });
-  const stableKeys = new Set(current.map(processViewRowKey));
-  const rows = [...stable, ...incoming.filter((row) => !stableKeys.has(processViewRowKey(row)))];
-
   return {
     rows,
-    updateAvailable: exitedKeys.size > 0 || !hasSameProcessOrder(current, incoming),
-    exitedKeys,
+    updateAvailable: staleKeys.size > 0 || !hasSameProcessOrder(current, next),
+    staleKeys,
   };
-}
-
-export function reconcileWorkloadSelection(rows: ProcessViewRow[], selection: string): string {
-  return rows.some((row) => processViewRowKey(row) === selection) ? selection : "";
 }
 
 const sortColumnByKey: Record<SortKey, SortColumn> = {

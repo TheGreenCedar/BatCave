@@ -1,4 +1,6 @@
-# Developer triage rescue
+# Developer triage rescue · September 2026
+
+These notes record the builds and decisions tested at the time. For current [installer ownership and signing](releases.md), [window behavior](live-layout.md) and [published versions](https://github.com/TheGreenCedar/BatCave/releases), use the linked references. The installer now owns the shared Windows Start entry.
 
 BatCave must identify the right workload, preserve the evidence needed to inspect it, and state the limits of its measurements. This implementation preserves Windows, Linux, Apple Silicon, Overview and Explore, local storage, and opt-in local AI.
 

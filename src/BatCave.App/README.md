@@ -123,6 +123,9 @@ Linux `.deb` and AppImage output goes to `src-tauri/target/release/bundle`. Appl
 The monitoring commands use snake_case JSON:
 
 - `get_snapshot`
+- `get_machine_info`
+- `get_system_history`
+- `get_processes_at_sample`
 - `get_workload_inspection`
 - `acknowledge_workload_inspection`
 - `refresh_now`
@@ -154,13 +157,11 @@ See [Current-user state ownership and retention](../../docs/current-user-state.m
 
 The workload queue generally groups processes when executable or bundle identity and verified ancestry support the relationship. The bounded [Windows BatCave app scope](../../docs/windows-app-grouping.md) also uses exact sample-time native ownership approval for the desktop, owned helpers and authenticated sibling service. Matching names alone do not merge independent jobs. Group identity changes when membership changes.
 
-Values update in place while ranking stays fixed when the pointer or keyboard focus is inside the Explore queue. The pending order applies when both leave the queue. Use `Ranking updated` to apply it while the order is held.
-
-Explore gives the workload list its full available width. The inspector starts closed and opens as a modal drawer when a workload or resource is selected at every width. Below 900px, the queue uses metric cards. Only the active list is mounted; resizing preserves group expansion, selection, drawer state, and keyboard focus.
+For ranking, selection, focus and drawer behavior, see [Live layout and inspection](../../docs/live-layout.md). Below 900px, Explore swaps the table for cards. Mount only the active list and preserve group expansion across resizing.
 
 Selecting a group shows its aggregate CPU, memory, read/write I/O, network, and thread totals with measurement quality and coverage. The inspector reads from a bounded runtime archive, independently of search and ranking. It retains timestamped history across selection changes and process exit, subject to the global memory budget.
 
-System resources use the same detail pane. Settings, diagnostics, and compact detail use modal dialogs that close with Escape, contain keyboard focus, and restore focus to the opener.
+Settings and diagnostics use modal dialogs. Keep keyboard focus inside and return it to the opener on dismissal.
 
 Development-only accessibility fixtures cover bounded overview, process detail, group detail, settings, diagnostics, stale, degraded, and compact states. Install the local Chromium test runtime once with `npx playwright install chromium`, then run `npm run test:accessibility`. The test server uses a strict worktree-derived port; set `BATCAVE_ACCESSIBILITY_TEST_PORT` to an unused port when an explicit override is needed. These browser checks are automated semantic and layout evidence only; they do not replace packaged Windows keyboard or NVDA verification.
 

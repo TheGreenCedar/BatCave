@@ -95,6 +95,41 @@ fn get_snapshot(state: tauri::State<'_, RuntimeState>) -> Result<ProtocolEnvelop
     state.published_snapshot_envelope()
 }
 
+#[derive(serde::Serialize)]
+struct MachineInfo {
+    os: Option<String>,
+    processor: Option<String>,
+    physical_cores: Option<usize>,
+    logical_cores: usize,
+    boot_time_s: u64,
+}
+
+#[tauri::command(async)]
+fn get_machine_info() -> MachineInfo {
+    use sysinfo::{CpuRefreshKind, System};
+    let mut system = System::new();
+    system.refresh_cpu_list(CpuRefreshKind::nothing());
+    MachineInfo {
+        os: System::long_os_version(),
+        processor: system
+            .cpus()
+            .first()
+            .map(|cpu| cpu.brand().trim().to_owned())
+            .filter(|brand| !brand.is_empty()),
+        physical_cores: System::physical_core_count(),
+        logical_cores: system.cpus().len(),
+        boot_time_s: System::boot_time(),
+    }
+}
+
+#[tauri::command(async)]
+fn get_processes_at_sample(
+    state: tauri::State<'_, RuntimeState>,
+    sample_seq: u64,
+) -> Result<Vec<workload_history::ProcessAtSample>, String> {
+    state.processes_at_sample(sample_seq)
+}
+
 #[tauri::command(async)]
 fn get_system_history(
     state: tauri::State<'_, RuntimeState>,
@@ -348,6 +383,8 @@ pub fn run() -> Result<(), String> {
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             get_system_history,
+            get_machine_info,
+            get_processes_at_sample,
             get_workload_inspection,
             acknowledge_workload_inspection,
             desktop_probe_enabled,

@@ -348,7 +348,7 @@ test("compact resource detail closes with Escape and restores the selected workl
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.closest("dialog") !== null))
     .toBe(true);
-  const firstControl = dialog.getByRole("button", { name: "System detail" });
+  const firstControl = dialog.getByRole("button", { name: "System details" });
   await firstControl.focus();
   await page.keyboard.press("Shift+Tab");
   await expect
@@ -407,7 +407,7 @@ test("system detail stays open after expanding and restores navigation on dismis
   const resourceControl = page.locator('.overview-resource-card[data-resource-mode="memory"]');
   await resourceControl.click();
   await expect(resourceControl).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Inspect resource", exact: true }).click();
+  await page.getByRole("button", { name: "System details", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Resource detail" })).toBeVisible();
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -426,7 +426,7 @@ test("system detail stays open after collapsing and restores navigation on dismi
   const resourceControl = page.locator('.overview-resource-card[data-resource-mode="memory"]');
   await resourceControl.click();
   await expect(resourceControl).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Inspect resource", exact: true }).click();
+  await page.getByRole("button", { name: "System details", exact: true }).click();
   await page.getByRole("button", { name: "Close resource detail" }).focus();
 
   await page.setViewportSize({ width: 760, height: 900 });
@@ -443,6 +443,8 @@ test("view navigation restores visible destinations and preserves search and ins
   await page.setViewportSize({ width: 360, height: 430 });
   await openFixture(page, "overview");
   await page.locator('.overview-resource-card[data-resource-mode="disk"]').click();
+  const firstMetric = page.locator(".overview-workload-list .workload-metric:visible").first();
+  await expect(firstMetric.locator("small")).toHaveText("I/O");
   const exploreAction = page.getByRole("button", { name: "View all in Explore", exact: true });
   await exploreAction.scrollIntoViewIfNeeded();
   await exploreAction.focus();
@@ -604,19 +606,16 @@ async function openGroupedHeroFixture(page: Page): Promise<string> {
   return id;
 }
 
-test("Overview hero opens the same scoped group and aggregate shown in leading workloads", async ({
-  page,
-}) => {
+test("Overview shows the leading group once and opens that exact group", async ({ page }) => {
   const id = await openGroupedHeroFixture(page);
-  const hero = page.locator("[data-overview-contributor-id]");
-  await expect(hero).toHaveAttribute("data-overview-contributor-id", id);
+  const hero = page.locator(".overview-workload-list [data-workload-id]").first();
+  await expect(hero).toHaveAttribute("data-workload-id", id);
   await expect(hero.locator("strong")).toHaveText("BatCave");
-  await expect(hero.locator("small")).toHaveText("2 processes · 18% of one core");
-  await expect(page.locator(".overview-workload-list [data-workload-id]").first()).toHaveAttribute(
-    "data-workload-id",
-    id,
-  );
-  await expect(page.locator(".overview-contributor .narrative-origin")).toHaveCount(0);
+  await expect(hero).toContainText("2 processes");
+  await expect(hero.locator(".workload-metric").first()).toContainText("18%");
+  await expect(
+    page.locator(".overview-workloads").getByText("BatCave", { exact: true }),
+  ).toHaveCount(1);
   await hero.click();
   const inspector = page.getByRole("dialog", { name: "Resource detail" });
   await expect(inspector).toBeVisible();
@@ -631,40 +630,27 @@ test("Overview hero opens the same scoped group and aggregate shown in leading w
   await expect(inspector).toHaveCount(0);
 });
 
-test("Overview hero keeps group coverage and physical disk attribution separate", async ({
-  page,
-}) => {
+test("Overview keeps group coverage and physical disk attribution separate", async ({ page }) => {
   const id = await openGroupedHeroFixture(page);
   await page.locator('.overview-resource-card[data-resource-mode="memory"]').click();
-  const hero = page.locator("[data-overview-contributor-id]");
-  await expect(hero).toHaveAttribute("data-overview-contributor-id", id);
-  await expect(hero.locator("small")).toHaveText(
-    "2 processes · 2.0 GB resident memory · 1/2 · limited",
-  );
-  await expect(page.locator(".overview-workload-list [data-workload-id]").first()).toHaveAttribute(
-    "data-workload-id",
-    id,
-  );
+  const hero = page.locator(".overview-workload-list [data-workload-id]").first();
+  await expect(hero).toHaveAttribute("data-workload-id", id);
+  await expect(hero.locator(".workload-metric").first()).toContainText("2.0 GB");
+  await expect(hero.locator(".workload-metric").first()).toContainText("1/2");
   await page.locator('[data-view="explore"]').click();
   await page
     .getByRole("textbox", { name: "Search apps and processes" })
     .fill("no matching grouped workload");
   await page.getByRole("textbox", { name: "Search apps and processes" }).press("Enter");
   await page.locator('[data-view="overview"]').click();
-  await expect(hero).toHaveAttribute("data-overview-contributor-id", id);
-  await expect(hero.locator("small")).toContainText("1/2 · limited");
+  await expect(hero).toHaveAttribute("data-workload-id", id);
+  await expect(hero.locator(".workload-metric").first()).toContainText("1/2");
   await page.locator('.overview-resource-card[data-resource-mode="network"]').click();
   await expect(hero).toHaveCount(0);
-  await expect(page.locator(".overview-contributor")).toContainText(
-    "No available workload attribution for this resource",
-  );
+  await expect(page.locator(".overview-empty")).toContainText("Process readings unavailable.");
   await page.locator('.overview-resource-card[data-resource-mode="disk"]').click();
-  await expect(hero).toHaveCount(0);
-  await expect(page.locator(".overview-contributor")).toContainText(
-    "No compatible process attribution",
-  );
-  await expect(page.locator(".overview-workloads")).toContainText(
-    "Sorted by process read/write I/O",
+  await expect(page.locator(".overview-summary-note")).toContainText(
+    "Process I/O can include cached data.",
   );
 });
 
@@ -1095,12 +1081,15 @@ test("independent inspection keeps identity and timestamp when switching A to B 
   const first = page.locator('[data-workload-id][aria-pressed="true"]:visible').first();
   const id = await first.getAttribute("data-workload-id");
   const identity = await pane.locator(".identity-title-row strong").textContent();
-  const timestamp = await pane.locator(".history-readout time").getAttribute("datetime");
+  const timestamp = await pane.locator(".history-selection time").getAttribute("datetime");
   await pane.getByRole("button", { name: "Close resource detail" }).click();
   await first.click();
   await expect(pane.locator(".identity-title-row strong")).toHaveText(identity ?? "");
   await pane.getByRole("button", { name: "Memory history" }).click();
-  await expect(pane.locator(".history-readout time")).toHaveAttribute("datetime", timestamp ?? "");
+  await expect(pane.locator(".history-selection time")).toHaveAttribute(
+    "datetime",
+    timestamp ?? "",
+  );
   await pane.getByRole("button", { name: "Close resource detail" }).click();
   await page.locator('[data-view="overview"]').click();
   await expect(pane).not.toBeVisible();
@@ -1109,7 +1098,10 @@ test("independent inspection keeps identity and timestamp when switching A to B 
   await page.locator(`[data-workload-id="${id}"]:visible`).first().click();
   await expect(pane.locator(".identity-title-row strong")).toHaveText(identity ?? "");
   await pane.getByRole("button", { name: "Memory history" }).click();
-  await expect(pane.locator(".history-readout time")).toHaveAttribute("datetime", timestamp ?? "");
+  await expect(pane.locator(".history-selection time")).toHaveAttribute(
+    "datetime",
+    timestamp ?? "",
+  );
   const second = page.locator('[data-workload-id][aria-pressed="false"]:visible').first();
   await pane.getByRole("button", { name: "Close resource detail" }).click();
   await second.click();
@@ -1119,9 +1111,12 @@ test("independent inspection keeps identity and timestamp when switching A to B 
   await expect(pane.locator(".identity-title-row strong")).toHaveText(identity ?? "");
   const memoryHistory = pane.getByRole("button", { name: "Memory history" });
   if ((await memoryHistory.getAttribute("aria-expanded")) !== "true") await memoryHistory.click();
-  await expect(pane.locator(".history-readout time")).toHaveAttribute("datetime", timestamp ?? "");
-  await expect(pane.locator(".history-readout strong")).toContainText(/[KMGT]?B$/);
-  const slider = pane.getByRole("slider", { name: "Recorded sample" });
+  await expect(pane.locator(".history-selection time")).toHaveAttribute(
+    "datetime",
+    timestamp ?? "",
+  );
+  await expect(pane.locator(".history-row[aria-expanded=true] strong")).toContainText(/[KMGT]?B$/);
+  const slider = pane.getByRole("slider", { name: "Memory sample" });
   await slider.focus();
   await expect(slider).toBeFocused();
   await expectNoAxeViolations(page);
@@ -1138,7 +1133,7 @@ test("independent inspection keeps identity and timestamp when switching A to B 
   await compactSelection.click();
   await expect(dialog.locator(".identity-title-row strong")).toHaveText(identity ?? "");
   await dialog.getByRole("button", { name: "Memory history" }).click();
-  await expect(dialog.locator(".history-readout time")).toHaveAttribute(
+  await expect(dialog.locator(".history-selection time")).toHaveAttribute(
     "datetime",
     timestamp ?? "",
   );
@@ -1150,14 +1145,11 @@ test("exited inspection retains exact identity and last sample on desktop and co
   await page.setViewportSize({ width: 1440, height: 900 });
   await openFixture(page, "exited");
   const pane = page.getByRole("dialog", { name: "Resource detail" });
-  await expect(
-    pane.getByText(
-      "This process is no longer in the latest sample. Showing its last recorded activity.",
-    ),
-  ).toBeVisible();
-  await expect(pane.getByText("Last recorded activity", { exact: true })).toBeVisible();
+  await expect(pane.locator(".inspector-title")).toContainText("Exited");
+  await expect(pane.locator(".history-selection time")).toContainText("Last recorded");
+  await expect(pane.getByRole("slider")).toHaveCount(4);
   await pane.getByRole("button", { name: "CPU history" }).click();
-  await expect(pane.locator(".history-readout time")).toHaveAttribute("datetime", /T/);
+  await expect(pane.locator(".history-selection time")).toHaveAttribute("datetime", /T/);
   await expectNoAxeViolations(page);
   await page.setViewportSize({ width: 760, height: 900 });
   await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 760);
@@ -1239,11 +1231,12 @@ test("resource detail remains contained and dismissible at minimum width with 20
   await openFixture(page, "overview");
   await page.addStyleTag({ content: ":root { font-size: 200% !important; }" });
   await page.locator('.overview-resource-card[data-resource-mode="memory"]').click();
-  await page.getByRole("button", { name: "Inspect resource", exact: true }).click();
+  await page.getByRole("button", { name: "System details", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Resource detail" });
   const close = dialog.getByRole("button", { name: "Close resource detail" });
   await expect(close).toBeVisible();
   await expect(close).toBeFocused();
+  await expect(dialog.locator(".inspection-history path.area").first()).toBeAttached();
   await dialog.getByText("Memory accounting", { exact: true }).click();
   const bounds = await dialog.boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
@@ -1251,8 +1244,6 @@ test("resource detail remains contained and dismissible at minimum width with 20
   const content = await dialog.locator(".detail-pane-scroll").evaluate((element) => ({
     width: element.clientWidth,
     scrollWidth: element.scrollWidth,
-    height: element.clientHeight,
-    scrollHeight: element.scrollHeight,
     overflow: [...element.querySelectorAll("*")]
       .filter(
         (child) => child.getBoundingClientRect().right > element.getBoundingClientRect().right + 1,
@@ -1267,8 +1258,15 @@ test("resource detail remains contained and dismissible at minimum width with 20
   expect(content.scrollWidth, JSON.stringify(content.overflow)).toBeLessThanOrEqual(
     content.width + 1,
   );
-  expect(content.scrollHeight).toBeGreaterThan(content.height);
   await expectNoAxeViolations(page);
+  // The shorter summary now fits at 900px. Force a scroll and check the last value is reachable.
+  await page.setViewportSize({ width: 720, height: 540 });
+  const scroll = dialog.locator(".detail-pane-scroll");
+  await expect.poll(() => scroll.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  const last = dialog.locator(".diagnostic-grid dd").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await expect(close).toBeInViewport();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('[data-view="explore"]')).toBeFocused();
@@ -1472,3 +1470,165 @@ for (const viewport of [
     await expect(settings).toHaveCount(0);
   });
 }
+
+test("System detail follows the resource that led to a workload", async ({ page }) => {
+  await openFixture(page, "overview");
+  await page.locator('[data-resource-mode="memory"]').click();
+  await page.locator(".overview-workload-list [data-workload-id]").first().click();
+  await page.getByRole("button", { name: "System details", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "System details", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Memory summary")).toBeVisible();
+});
+
+test("History aligns machine readings and opens a retained process at that sample", async ({
+  page,
+}) => {
+  await openFixture(page, "overview");
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await expect(page.locator(".history-view")).toBeFocused();
+  await expect(page.locator(".history-track")).toHaveCount(4);
+  await page.getByRole("button", { name: "Inspect CPU history" }).click();
+  await expect(page.getByRole("button", { name: "Live", exact: true })).toBeVisible();
+  await expectNoAxeViolations(page);
+  const process = page.locator(".sample-processes button[data-process-id]").first();
+  await expect(process).toBeVisible();
+  const sampleTime = await page.locator(".history-view time").getAttribute("datetime");
+  await process.click();
+  await expect(page.getByRole("dialog", { name: "Resource detail" })).toBeVisible();
+  await expect(page.locator(".history-selection time")).toHaveAttribute("datetime", sampleTime!);
+  await expect(page.getByRole("button", { name: "Show latest" })).toBeVisible();
+  await page.getByRole("button", { name: "System details", exact: true }).click();
+  await expect(page.locator(".history-selection time")).toHaveAttribute("datetime", sampleTime!);
+  await expect(page.locator(".plot .guide")).toHaveCount(4);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".history-view")).toBeVisible();
+  await page.getByRole("button", { name: "Live", exact: true }).click();
+  await expect(page.locator(".sample-processes")).toHaveCount(0);
+});
+
+test("Reset chart history clears pinned readings and their process list", async ({ page }) => {
+  await openFixture(page, "overview");
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("button", { name: "Inspect Disk history" }).click();
+  await expect(page.locator(".sample-processes [data-process-id]").first()).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Reset chart history" }).click();
+  await page.getByRole("button", { name: "Confirm reset history" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".history-view")).toBeVisible();
+  await expect(page.locator(".sample-processes")).toHaveCount(0);
+  await expect(page.locator(".history-view time")).toHaveCount(0);
+});
+
+test("A group opens the selected member and returns to the same group", async ({ page }) => {
+  await openFixture(page, "group");
+  const member = page.locator("[data-member-id]").first();
+  const label = await member.getAttribute("aria-label");
+  const pid = label!.split("PID ")[1];
+  await member.click();
+  const inspector = page.locator('[aria-label="Workload inspector"]');
+  await expect(inspector).toContainText(pid);
+  await expect(page.getByRole("button", { name: "Close resource detail" })).toBeFocused();
+  await page.getByRole("button", { name: "Back to group" }).click();
+  await expect(member).toHaveAttribute("aria-label", label!);
+});
+
+test("Explore switches from group totals to the individual PIDs", async ({ page }) => {
+  await openFixture(page, "group");
+  await page.keyboard.press("Escape");
+  const toggle = page.getByRole("checkbox", { name: "Group processes" });
+  await toggle.uncheck();
+  await expect(page.locator(".group-expand")).toHaveCount(0);
+  const pid = page.locator(".process-name-stack small").first();
+  await expect(pid).toContainText("PID");
+  await toggle.check();
+  await expect(page.locator(".group-expand").first()).toBeVisible();
+});
+
+for (const subject of ["process", "group", "system"] as const) {
+  test(`${subject} details show four aligned graphs with one time selection`, async ({ page }) => {
+    await page.setViewportSize({ width: 1320, height: 860 });
+    await openFixture(page, subject === "system" ? "overview" : subject);
+    if (subject === "system") await page.getByRole("button", { name: "System details" }).click();
+    const chart = page.locator(".inspection-history");
+    const plots = chart.getByRole("slider");
+    await expect(plots).toHaveCount(4);
+    await expect(chart.locator("path.area")).toHaveCount(subject === "system" ? 6 : 4);
+    await expect(chart.locator('input[type="range"]')).toHaveCount(0);
+    const frames = () =>
+      plots.evaluateAll((nodes) =>
+        nodes.map((el) => {
+          const { x, width, height, top, bottom } = el.getBoundingClientRect();
+          return { x, width, height, top, bottom };
+        }),
+      );
+    const initial = await frames();
+    for (const [i, rect] of initial.entries()) {
+      expect(rect.x).toBe(initial[0].x);
+      expect(rect.width).toBe(initial[0].width);
+      expect(rect.width).toBeGreaterThan(450);
+      expect(rect.height).toBeGreaterThan(50);
+      expect(rect.top).toBeGreaterThan(i ? initial[i - 1].bottom : 0);
+      expect(rect.bottom).toBeLessThan(860);
+    }
+    for (const [i, name] of [
+      "CPU",
+      "Memory",
+      subject === "system" ? "Disk" : "Read/write I/O",
+      "Network",
+    ].entries()) {
+      await chart.getByRole("button", { name: name + " history" }).click();
+      await expect(chart.locator(".plot svg")).toHaveCount(4);
+      await expect
+        .poll(async () =>
+          (await frames()).map((rect, j) => {
+            expect(rect.width).toBe(initial[j].width);
+            return rect.height > initial[j].height
+              ? "large"
+              : rect.height === initial[j].height
+                ? "normal"
+                : "small";
+          }),
+        )
+        .toEqual(initial.map((_, j) => (i === j ? "large" : "normal")));
+      const plot = plots.nth(i);
+      await plot.press("Home");
+      for (const other of await plots.all())
+        await expect(other).toHaveAttribute("aria-valuenow", "0");
+      await plot.press("End");
+      await expect(plot).toHaveAttribute(
+        "aria-valuenow",
+        (await plot.getAttribute("aria-valuemax"))!,
+      );
+      await plot.click();
+      await expect(chart.locator(".plot .guide")).toHaveCount(4);
+      await chart.getByRole("button", { name: "Show latest" }).click();
+    }
+    if (subject === "system") {
+      await expect(plots.nth(2).locator(".trace")).toHaveCount(2);
+      await expect(plots.nth(2).locator(".trace").last()).toHaveAttribute(
+        "stroke-dasharray",
+        /[1-9]/,
+      );
+      await expect(page.getByLabel("Network summary")).toBeVisible();
+    }
+  });
+}
+
+test("Overview and History share filled traces and distinct disk series", async ({ page }) => {
+  await openFixture(page, "overview");
+  await expect(page.locator(".resource-card-chart path.area")).toHaveCount(4);
+  await page.locator('[data-view="history"]').click();
+  const view = page.locator(".history-view");
+  await expect(view.locator('input[type="range"]')).toHaveCount(0);
+  await expect(view.locator("path.area")).toHaveCount(6);
+  const disk = view.getByRole("button", { name: "Inspect Disk history" });
+  const lines = disk.locator("path.trace");
+  expect(await lines.nth(0).getAttribute("stroke")).not.toEqual(
+    await lines.nth(1).getAttribute("stroke"),
+  );
+  await expect(lines.nth(1)).toHaveAttribute("stroke-dasharray", /[1-9]/);
+  await disk.press("Home");
+  await expect(view.locator(".sample-processes")).toBeVisible();
+  await expect(view.locator(".sample-processes .labels .chosen")).toContainText("I/O");
+});

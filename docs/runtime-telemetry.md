@@ -5,7 +5,7 @@ The Rust runtime collects local telemetry and publishes snake_case JSON to the U
 ## Architecture
 
 ```text
-Svelte cockpit
+Svelte desktop interface
   -> Tauri commands
     -> Rust RuntimeState
       -> Rust RuntimeStore
@@ -31,6 +31,9 @@ Svelte cockpit
 The monitoring commands are:
 
 - `get_snapshot`
+- `get_machine_info`
+- `get_system_history`
+- `get_processes_at_sample`
 - `get_workload_inspection`
 - `acknowledge_workload_inspection`
 - `refresh_now`
@@ -159,7 +162,9 @@ Examples:
 
 Groups contain only verified related processes. Their CPU, memory, read/write I/O, network, and thread totals carry aggregate quality and coverage. A membership change creates a different group identity.
 
-The inspector reads from a query-independent runtime archive. Each identity can retain up to 360 timestamped samples, subject to a global 64 MiB budget that includes metadata, shaping, and response copies. The 30/72/180/360 controls select the visible window. Selection changes and process exit do not erase retained history; eviction is reported when the budget requires it.
+History uses the sample number to connect machine readings to individual processes. Selecting a time requests the retained process rows for that sample, independent of the current Explore filters. The charts use the time of each reading and leave gaps where data is missing. Resetting chart history clears the displayed machine readings and any pinned selection. The separate process archive remains available.
+
+The inspector reads from a query-independent runtime archive. Each identity can retain up to 360 timestamped samples, subject to a global 64 MiB budget that includes metadata, shaping, and response copies. The time menu in History offers 30, 72, 180 or 360 samples, displayed as durations at the current collection interval. Selection changes and process exit do not erase retained history; eviction is reported when the budget requires it.
 
 Overview and closed detail panes stop inspection reads. The frontend acknowledges every decoded reply, including replies discarded after selection changes. Until acknowledged, its memory credit remains reserved.
 

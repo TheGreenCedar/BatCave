@@ -6,15 +6,16 @@
   import type { DetailMode, ResourceSummaryOption } from "./types";
 
   export let brief: ResourceBrief;
+  import type { SystemHistoryPoint } from "../../types";
+  export let points: SystemHistoryPoint[];
+  export let pollIntervalMs: number;
   export let resources: ResourceSummaryOption[] = [];
   export let activeMode: DetailMode;
   export let supportingText: string;
   export let sampledAtLabel: string;
   export let windowLabel = "No history";
-  export let activeValues: number[] = [];
   export let activeMax = 100;
   export let activeStroke = "#4a9cff";
-  export let activeFill = "rgba(74, 156, 255, 0.14)";
   export let leadingIconKind: ProcessIconKind = "process";
   export let leadingIconSrc: string | undefined = undefined;
   export let leadingIconMatched = false;
@@ -38,7 +39,7 @@
       <span>{brief.semanticLabel}</span>
     </div>
     <div class="pressure-chart" aria-label={`${brief.semanticLabel} trend, ${windowLabel}`}>
-      <MiniChart values={activeValues} max={activeMax} stroke={activeStroke} fill={activeFill} />
+      <MiniChart {points} {pollIntervalMs} metric={activeMode} max={activeMax} stroke={activeStroke} />
       <small>{windowLabel}</small>
     </div>
     <div class="leading-workload">

@@ -3,12 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  emptyTrendState,
-  historyGapPoints,
-  nextSystemHistory,
-  replaySystemHistory,
-} from "./telemetryHistory.ts";
+import { historyGapPoints } from "./telemetryHistory.ts";
+import { retainSamples, trends, machineTrace, machineReading } from "./monitor.ts";
 import type { SystemHistoryPoint, SystemMetricsSnapshot } from "./types.ts";
 
 function system(
@@ -49,14 +45,14 @@ function point(seq: number, cpu: number): SystemHistoryPoint {
   return { sample_seq: seq, sampled_at_ms: seq * 1_000, system: system(cpu) };
 }
 
-test("replaySystemHistory equals folding snapshots one by one", () => {
+test("replaying machine history equals folding snapshots one by one", () => {
   const points = [point(1, 10), point(2, 20), point(3, 30)];
   const limit = 72;
 
-  const replayed = replaySystemHistory(emptyTrendState(), points, limit);
-  const folded = points.reduce(
-    (history, p) => nextSystemHistory(history, { system: p.system }, limit),
-    emptyTrendState(),
+  const replayed = trends(retainSamples([], points).slice(-limit), 1000);
+  const folded = trends(
+    points.reduce<SystemHistoryPoint[]>((history, p) => retainSamples(history, [p]), []),
+    1000,
   );
 
   assert.deepEqual(replayed, folded);
@@ -65,18 +61,18 @@ test("replaySystemHistory equals folding snapshots one by one", () => {
   assert.deepEqual(replayed.cores[1], [11, 21, 31]);
 });
 
-test("replaySystemHistory trims to the point limit like live ingestion", () => {
+test("replaying machine history trims to the point limit like live ingestion", () => {
   const points = [point(1, 1), point(2, 2), point(3, 3), point(4, 4)];
-  const replayed = replaySystemHistory(emptyTrendState(), points, 3);
+  const replayed = trends(retainSamples([], points).slice(-3), 1000);
   assert.deepEqual(replayed.cpu, [2, 3, 4]);
 });
 
-test("replaySystemHistory preserves quality-gated metrics", () => {
+test("replaying machine history preserves quality-gated metrics", () => {
   const unavailable = point(1, 10);
   unavailable.system.quality = {
     cpu: { quality: "unavailable" },
   };
-  const replayed = replaySystemHistory(emptyTrendState(), [unavailable], 72);
+  const replayed = trends([unavailable], 1000);
   assert.deepEqual(replayed.cpu, []);
 });
 
@@ -92,4 +88,31 @@ test("historyGapPoints keeps only the missing seqs before the live snapshot", ()
     [6, 7],
   );
   assert.deepEqual(historyGapPoints(points, 4, 5), []);
+});
+
+test("retained samples survive smaller display windows, missing readings and overlap", () => {
+  const missing = point(2, 90);
+  missing.system.quality = { cpu: { quality: "unavailable" } };
+  const input = [point(1, 0), missing, point(3, 42)];
+  const samples = retainSamples(input, [point(3, 42), point(5, 12)]);
+  assert.deepEqual(
+    samples.map((p) => p.sample_seq),
+    [1, 2, 3, 5],
+  );
+  assert.deepEqual(
+    samples.map((p) => machineReading(p, "cpu")),
+    [0, null, 42, 12],
+  );
+  const { line, area } = machineTrace(samples, "cpu", 100);
+  assert.equal((line.match(/M/g) ?? []).length, 3);
+  assert.equal((area.match(/Z/g) ?? []).length, 3);
+  assert.ok(area.startsWith("M0.00,99.00h0V100H0.00Z"));
+  assert.deepEqual(machineTrace([missing], "cpu", 100), { line: "", area: "" });
+  assert.equal(
+    retainSamples(
+      [],
+      Array.from({ length: 400 }, (_, i) => point(i + 1, 20)),
+    )[0].sample_seq,
+    41,
+  );
 });

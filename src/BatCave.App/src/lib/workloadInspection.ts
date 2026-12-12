@@ -10,7 +10,7 @@ import {
 import { adaptWorkloadRows } from "./protocol/runtimeAdapter.ts";
 import { decodeWorkloadCatalog, type WorkloadCatalog } from "./protocol/runtimeProtocol.ts";
 import { encodeFixtureSnapshot } from "./protocol/fixtureProtocol.ts";
-import type { ProcessViewRow, RuntimeSnapshot } from "./types.ts";
+import type { ProcessViewProcessRow, ProcessViewRow, RuntimeSnapshot } from "./types.ts";
 export type HistoryPointLimit = 30 | 72 | 180 | 360;
 
 export interface HistoryObservation {
@@ -33,6 +33,7 @@ export interface WorkloadHistoryPoint {
 }
 export type HistoryMetric = "cpu" | "memory" | "io" | "network";
 interface InspectionBase {
+  members: ProcessViewProcessRow[];
   response_token: string;
   stable_id: string;
   publication_seq: number;
@@ -43,7 +44,7 @@ interface InspectionBase {
 }
 export type WorkloadInspection = InspectionBase &
   (
-    | { status: "current" | "exited"; row: ProcessViewRow; catalog: WorkloadCatalog }
+    | { status: "current" | "exited" | "released"; row: ProcessViewRow; catalog: WorkloadCatalog }
     | { status: "evicted" | "unknown"; row: null; catalog: null }
   );
 
@@ -160,7 +161,8 @@ export function decodeWorkloadInspection(input: unknown): WorkloadInspection {
     )
       throw new Error("Workload history timeline is inconsistent.");
   }
-  const base = {
+  const base: InspectionBase = {
+    members: [],
     response_token: input.response_token,
     stable_id: input.stable_id,
     publication_seq: input.publication_seq,
@@ -182,9 +184,8 @@ export function decodeWorkloadInspection(input: unknown): WorkloadInspection {
   if (input.status !== "current" && input.status !== "exited")
     throw new Error("Workload inspection state is unknown.");
   const catalog = decodeWorkloadCatalog(input.catalog);
-  const row = adaptWorkloadRows(catalog.workloads, catalog).process_view_rows.find(
-    (row) => row.detail.workload_id === input.stable_id,
-  );
+  const { process_view_rows: rows } = adaptWorkloadRows(catalog.workloads, catalog);
+  const row = rows.find((row) => row.detail.workload_id === input.stable_id);
   const latest = history.at(-1);
   if (
     !row ||
@@ -196,6 +197,19 @@ export function decodeWorkloadInspection(input: unknown): WorkloadInspection {
       : catalog.sample_seq >= input.sample_seq)
   )
     throw new Error("Workload inspection identity or sample is inconsistent.");
+  if (row.kind === "group") {
+    // A retained catalog can also contain unrelated groups and parent processes.
+    const group = catalog.workloads.find(
+      (entry) => entry.detail.stable_id === row.detail.workload_id,
+    );
+    if (group?.kind !== "group") throw new Error("Group membership is missing.");
+    const ids = new Set(group.detail.member_ids);
+    base.members = rows.flatMap((entry) =>
+      entry.kind === "process" && ids.has(entry.detail.workload_id) ? [entry] : [],
+    );
+    // Keep rows still when the live workload list changes resource order.
+    base.members.sort((a, b) => Number(a.detail.process.pid) - Number(b.detail.process.pid));
+  }
   return { ...base, status: input.status, row, catalog };
 }
 
@@ -261,6 +275,25 @@ export class InspectionRequestGate {
   }
 }
 
+// Keep the one open reading until dismissal, even if the archive has reclaimed
+// its copy. This state is local to the pane, never accepted over the wire.
+export function refreshOpenInspection(
+  previous: WorkloadInspection | null,
+  next: WorkloadInspection,
+): WorkloadInspection {
+  if (next.row || !previous?.row || previous.stable_id !== next.stable_id) return next;
+  return { ...previous, status: "released" };
+}
+
+export function inspectedSample(
+  history: WorkloadHistoryPoint[],
+  selectedSequence: number | null,
+): WorkloadHistoryPoint | undefined {
+  return selectedSequence === null
+    ? history.at(-1)
+    : history.find((point) => point.sample_seq === selectedSequence);
+}
+
 export function inspectionSeries(
   history: WorkloadHistoryPoint[],
   metric: HistoryMetric,
@@ -321,6 +354,29 @@ export class FixtureInspectionArchive {
         history: [...(old?.history ?? []).slice(-359), point],
       });
     }
+  }
+  processesAt(sampleSeq: number): import("./monitor.ts").ProcessAtSample[] {
+    return [...this.records.keys()].flatMap((stable_id) => {
+      const { row, history } = this.read(stable_id, 360);
+      const sample = history.find((point) => point.sample_seq === sampleSeq);
+      if (row?.kind !== "process" || !sample) return [];
+      const { name, pid } = row.detail.process;
+      return [
+        {
+          stable_id,
+          name,
+          pid: String(pid),
+          cpu: sample.cpu.value,
+          memory: sample.memory.value,
+          io: sample.io.value,
+          network: sample.network.value,
+          cpu_quality: sample.cpu.quality,
+          memory_quality: sample.memory.quality,
+          io_quality: sample.io.quality,
+          network_quality: sample.network.quality,
+        },
+      ];
+    });
   }
   read(stableId: string, pointLimit: HistoryPointLimit): WorkloadInspection {
     const record = this.records.get(stableId);

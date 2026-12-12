@@ -31,8 +31,6 @@
   --grid-line: rgba(255, 255, 255, 0.035);
   --chart-cpu: #4a9cff;
   --chart-memory: #b26cff;
-  --chart-disk-read: #ffd166;
-  --chart-disk-write: #fca5a5;
   --chart-network-down: #a78bfa;
   --chart-network-up: #fb7185;
 }
@@ -100,8 +98,6 @@
   --accent-ring: rgba(114, 241, 184, 0.38);
   --chart-cpu: #4a9cff;
   --chart-memory: #b26cff;
-  --chart-disk-read: #ffd166;
-  --chart-disk-write: #fca5a5;
   --chart-network-down: #a78bfa;
   --chart-network-up: #fb7185;
 }
@@ -115,8 +111,6 @@
   --accent-ring: rgba(8, 127, 107, 0.5);
   --chart-cpu: #18a48d;
   --chart-memory: #8b6ee8;
-  --chart-disk-read: #c77911;
-  --chart-disk-write: #e36b24;
   --chart-network-down: #347fe2;
   --chart-network-up: #087f6b;
 }
@@ -140,8 +134,6 @@
   --accent-ring: rgba(94, 234, 212, 0.34);
   --chart-cpu: #5eead4;
   --chart-memory: #93c5fd;
-  --chart-disk-read: #c4b5fd;
-  --chart-disk-write: #f0abfc;
   --chart-network-down: #67e8f9;
   --chart-network-up: #bef264;
 }
@@ -165,8 +157,6 @@
   --accent-ring: rgba(15, 118, 110, 0.48);
   --chart-cpu: #0f766e;
   --chart-memory: #2563eb;
-  --chart-disk-read: #7c3aed;
-  --chart-disk-write: #a21caf;
   --chart-network-down: #0891b2;
   --chart-network-up: #4d7c0f;
 }
@@ -190,8 +180,6 @@
   --accent-ring: rgba(251, 191, 36, 0.3);
   --chart-cpu: #fbbf24;
   --chart-memory: #fb7185;
-  --chart-disk-read: #fdba74;
-  --chart-disk-write: #f97316;
   --chart-network-down: #fca5a5;
   --chart-network-up: #fde68a;
 }
@@ -215,8 +203,6 @@
   --accent-ring: rgba(184, 67, 10, 0.47);
   --chart-cpu: #c2410c;
   --chart-memory: #be123c;
-  --chart-disk-read: #a65b08;
-  --chart-disk-write: #ea580c;
   --chart-network-down: #b91c1c;
   --chart-network-up: #8a5607;
 }
@@ -240,8 +226,6 @@
   --accent-ring: rgba(131, 211, 156, 0.34);
   --chart-cpu: #86efac;
   --chart-memory: #f3e8d1;
-  --chart-disk-read: #f0b44c;
-  --chart-disk-write: #ef5b5b;
   --chart-network-down: #5eead4;
   --chart-network-up: #b9dc73;
 }
@@ -265,8 +249,15 @@
   --accent-ring: rgba(36, 108, 67, 0.48);
   --chart-cpu: #287a4a;
   --chart-memory: #9a6d5d;
-  --chart-disk-read: #9b6a0b;
-  --chart-disk-write: #c63e3e;
   --chart-network-down: #0f766e;
   --chart-network-up: #50751a;
+}
+
+.app-shell[data-mode="light"] {
+  --chart-disk-read: #1d5fbd;
+  --chart-disk-write: #bd5006;
+}
+.app-shell[data-mode="dark"] {
+  --chart-disk-read: #75caff;
+  --chart-disk-write: #ffad56;
 }

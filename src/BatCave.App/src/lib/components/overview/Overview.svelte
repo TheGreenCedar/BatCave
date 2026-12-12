@@ -1,9 +1,10 @@
 <script lang="ts">
+  import ArrowRight from "phosphor-svelte/lib/ArrowRight";
   import Cpu from "phosphor-svelte/lib/Cpu";
   import HardDrive from "phosphor-svelte/lib/HardDrive";
   import Memory from "phosphor-svelte/lib/Memory";
   import WifiHigh from "phosphor-svelte/lib/WifiHigh";
-  import MiniChart from "../../MiniChart.svelte";
+  import type { SystemHistoryPoint } from "../../types";
   import { displayProcessName } from "../../cockpit";
   import { OverviewRanking, overviewMetricValue, type OverviewStatus } from "../../overview";
   import {
@@ -12,14 +13,23 @@
     type ResolvedProcessIconCatalog,
   } from "../../processIcons";
   import {
+    processCountText,
     processRowSecondaryLabel,
     processViewRowKey,
     type ProcessIconKind,
   } from "../../process";
-  import type { ProcessViewRow } from "../../types";
+  import { formatBytes } from "../../format";
+  import MiniChart from "../../MiniChart.svelte";
+  import { machineReading, type MachineInfo } from "../../monitor";
+  export let visibleSamples: SystemHistoryPoint[];
+  export let pollIntervalMs: number;
+  import { metricPresentation } from "../../telemetryPresentation";
+  import type { ProcessViewRow, RuntimeSnapshot } from "../../types";
   import type { DetailMode, ResourceSummaryOption } from "../metrics/types";
   import ProcessIcon from "../processes/ProcessIcon.svelte";
 
+  export let machine: MachineInfo | null = null;
+  export let snapshot: RuntimeSnapshot;
   export let status: OverviewStatus = {
     headline: "Waiting for measurements.",
     summary: "Waiting for the first local system sample.",
@@ -43,22 +53,49 @@
   export let onSelectWorkload: (selection: string) => void;
   export let onOpenExplore: () => void;
 
+  const resourcesByMode = {
+    cpu: { label: "CPU / core", icon: Cpu },
+    memory: { label: "Memory", icon: Memory },
+    disk: { label: "I/O", icon: HardDrive },
+    network: { label: "Network", icon: WifiHigh },
+  } satisfies Record<DetailMode, { label: string; icon: typeof Cpu }>;
+  const metrics = Object.keys(resourcesByMode) as DetailMode[];
+  $: columns = [status.primaryResource, ...metrics.filter((metric) => metric !== status.primaryResource)];
+
+  $: sampled = snapshot.sampled_at_ms !== null;
+  $: showStatus = status.attention.tone !== "healthy" ||
+    !metricPresentation(snapshot.system.quality?.[status.primaryResource], "live", sampled).canDisplay;
+  $: memoryAvailable = snapshot.system.memory_total_bytes > 0 &&
+    metricPresentation(snapshot.system.quality?.memory, "live", sampled).canDisplay;
+
+  function uptime(bootSeconds: number | undefined, sampledMs: number | null): string {
+    if (!bootSeconds || sampledMs === null || sampledMs < bootSeconds * 1000) return "—";
+    const minutes = Math.floor((sampledMs / 1000 - bootSeconds) / 60);
+    const hours = Math.floor(minutes / 60);
+    if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+    return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+  }
+
   const ranking = new OverviewRanking();
   let displayRows: ProcessViewRow[] = [];
   let orderUpdateAvailable = false;
+  let staleKeys = new Set<string>();
   $: {
     displayRows = ranking.update(status.primaryResource, leadingRows);
     orderUpdateAvailable = ranking.updateAvailable;
+    staleKeys = ranking.staleKeys;
   }
 
   function setInteraction(source: "pointer" | "focus", active: boolean): void {
     displayRows = ranking.setInteraction(source, active);
     orderUpdateAvailable = ranking.updateAvailable;
+    staleKeys = ranking.staleKeys;
   }
 
   function applyOrderUpdate(): void {
     displayRows = ranking.applyUpdate();
     orderUpdateAvailable = ranking.updateAvailable;
+    staleKeys = ranking.staleKeys;
   }
 
   function handleFocusOut(event: FocusEvent & { currentTarget: HTMLDivElement }): void {
@@ -67,26 +104,9 @@
     }
   }
 
-  function leadingProcessLabel(mode: DetailMode): string {
-    if (mode === "disk") return "Process attribution";
-    const names: Record<DetailMode, string> = {
-      cpu: "CPU",
-      memory: "memory",
-      disk: "disk",
-      network: "network",
-    };
-    return `Top ${names[mode]} workload`;
-  }
-
-  function resourceIcon(mode: DetailMode) {
-    if (mode === "cpu") return Cpu;
-    if (mode === "memory") return Memory;
-    if (mode === "disk") return HardDrive;
-    return WifiHigh;
-  }
-
   function resourceQualityVisible(resource: ResourceSummaryOption): boolean {
-    return !["Measured", "Aggregate", "Native", "Current"].includes(resource.shortStatusLabel);
+    return resource.value !== resource.shortStatusLabel &&
+      !["Measured", "Aggregate", "Native", "Current"].includes(resource.shortStatusLabel);
   }
 
   function rowIcon(row: ProcessViewRow): ResolvedProcessIcon {
@@ -107,146 +127,157 @@
 
   function secondaryLabel(row: ProcessViewRow): string | null {
     if (row.kind === "group") {
-      return `${row.detail.process_count} ${row.detail.process_count === 1 ? "process" : "processes"}`;
+      return (row.root_pid ? `PID ${row.root_pid} · ` : "") + processCountText(row.detail.process_count);
     }
-    return processRowSecondaryLabel(row);
+    const label = row.detail.process.name;
+    const repeated = displayRows.some(other => other !== row && rowLabel(other) === displayProcessName(label));
+    return repeated ? "PID " + row.detail.process.pid : processRowSecondaryLabel(row);
   }
 </script>
 
-<main class="overview-view" aria-labelledby="overview-heading" tabindex="-1">
-  <section class="overview-status-area" aria-label="Monitoring status">
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable status text must be keyboard reachable.) -->
-    <div class="overview-status-copy" role="region" aria-labelledby="overview-heading" tabindex="0">
-      <h2 id="overview-heading">{status.headline}</h2>
-      <p>{status.summary}</p>
-      {#if status.attention.tone !== "healthy"}
-        <div class={`overview-attention tone-${status.attention.tone}`}>
-          <h3>{status.attention.title}</h3>
-          <p>{status.attention.detail}</p>
-        </div>
-      {/if}
-    </div>
-    <button type="button" onclick={onOpenDiagnostics}>View diagnostics</button>
-  </section>
-
-  <section class="overview-hero">
-    <button class="overview-inspect-resource" type="button" onclick={onInspectResource}>Inspect resource</button>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable contributor text must be keyboard reachable.) -->
-    <div class="overview-contributor" role="region" aria-label={leadingProcessLabel(status.primaryResource)} tabindex="0">
-      <span class="overview-contributor-label">{leadingProcessLabel(status.primaryResource)}</span>
-      {#if leadingRow}
-        {@const leadingIcon = rowIcon(leadingRow)}
-        <button
-          type="button"
-          data-overview-contributor-id={leadingRow.detail.workload_id}
-          onclick={() => onSelectWorkload(leadingRow.detail.workload_id)}
-        >
-          <ProcessIcon
-            kind={iconKind(leadingRow)}
-            src={leadingIcon.src}
-            matched={leadingIcon.origin === "name_match"}
-            systemTool={leadingIcon.systemTool ?? false}
-          />
-          <span>
-            <strong title={rowLabel(leadingRow)}>{rowLabel(leadingRow)}</strong>
-            <small>{leadingValue ?? "Current contribution available in Explore"}</small>
-            {#if leadingNarrativeGenerated}
-              <small class="narrative-origin">Locally generated explanation</small>
-            {/if}
-          </span>
-        </button>
-      {:else}
-        <p>{leadingValue ?? "No compatible process attribution is available for this sample."}</p>
-      {/if}
-    </div>
-  </section>
-
+<main class="overview-view" aria-label="Overview" tabindex="-1">
+  <h2 class="visually-hidden" id="overview-heading">{status.headline}</h2>
   <section class="overview-resources" aria-label="System resources">
     {#each resources as resource (resource.mode)}
-      {@const Icon = resourceIcon(resource.mode)}
+      {@const maximum = Math.max(resource.max, ...visibleSamples.map(point => machineReading(point,resource.mode) ?? 0))}
+      {@const Icon = resourcesByMode[resource.mode].icon}
+      {@const active = status.primaryResource === resource.mode}
       <button
         class="overview-resource-card"
-        class:active={status.primaryResource === resource.mode}
+        class:active
         type="button"
         data-resource-mode={resource.mode}
-        aria-pressed={status.primaryResource === resource.mode}
+        aria-pressed={active}
         aria-label={`Select ${resource.label}. ${resource.value}. ${resource.statusLabel}`}
+        aria-describedby={active ? "overview-summary" : undefined}
+        title={active ? status.summary : undefined}
         onclick={() => onSelectResource(resource.mode)}
       >
-        <span class={`resource-icon resource-${resource.mode}`}><Icon size={24} weight="regular" aria-hidden="true" /></span>
-        <span class="resource-card-copy">
-          <span>{resource.label}</span>
-          <small class="resource-card-supporting">
-            {#each resource.supportingMetrics as metric (metric.label)}
-              <span class="resource-card-reading">
-                <span>{metric.label}</span>
-                <span class="resource-card-reading-value">{metric.value}</span>
-              </span>
-            {/each}
-          </small>
+        <span class="resource-card-label">
+          <span class="resource-icon" style:color={resource.stroke}><Icon size={18} aria-hidden="true" /></span>
+          {resource.label}
         </span>
-        <span class="resource-card-chart"><MiniChart values={resource.values} max={resource.max} stroke={resource.stroke} fill={resource.fill} /></span>
         <span class="resource-card-value">
-          <strong>{resource.value}</strong>
-          <small class:resource-quality-empty={!resourceQualityVisible(resource)} aria-hidden={!resourceQualityVisible(resource)}>{resource.shortStatusLabel}</small>
+          <strong class:unavailable={resource.value === resource.shortStatusLabel}>{resource.value}</strong>
+          {#if resourceQualityVisible(resource)}<small>{resource.shortStatusLabel}</small>{/if}
+        </span>
+        <span class="resource-card-chart">
+          <MiniChart points={visibleSamples} {pollIntervalMs} metric={resource.mode} max={maximum} stroke={resource.stroke} />
+        </span>
+        <span class="resource-card-copy">
+          {#each resource.supportingMetrics as metric (metric.label)}
+            <span class="resource-card-reading">
+              <span>{metric.label}</span>
+              <span class="resource-card-reading-value">{metric.value === resource.shortStatusLabel && resource.value === metric.value ? "—" : metric.value}</span>
+            </span>
+          {/each}
         </span>
       </button>
     {/each}
   </section>
 
-  <section class="overview-workloads" aria-labelledby="leading-workloads-heading">
-    <header>
-      <div>
-        <h3 id="leading-workloads-heading">Leading workloads</h3>
-        <p>Sorted by {status.primaryResource === "disk" ? "process read/write I/O" : status.primaryResource === "cpu" ? "CPU use per core" : status.primaryResource === "memory" ? "resident memory" : "process network traffic"} across the sample.</p>
-      </div>
-      <span
-        class="overview-order-held"
-        class:overview-order-held-idle={!orderUpdateAvailable}
-        aria-hidden={!orderUpdateAvailable}
-      >
-        Order paused
-        <button
-          type="button"
-          tabindex={orderUpdateAvailable ? 0 : -1}
-          disabled={!orderUpdateAvailable}
-          onclick={applyOrderUpdate}
-        >Update</button>
-      </span>
-      <button type="button" onclick={onOpenExplore}>View all in Explore</button>
-    </header>
-    <div class="overview-workload-list" role="group" aria-label="Leading workloads"
-      onpointerenter={() => setInteraction("pointer", true)}
-      onpointerleave={() => setInteraction("pointer", false)}
-      onfocusin={() => setInteraction("focus", true)}
-      onfocusout={handleFocusOut}>
-      {#each displayRows as row (processViewRowKey(row))}
-        {@const resolvedIcon = rowIcon(row)}
-        <button
-          type="button"
-          data-workload-id={processViewRowKey(row)}
-          aria-label={`Open ${rowLabel(row)} in Explore`}
-          onclick={() => onSelectWorkload(processViewRowKey(row))}
-        >
-          <ProcessIcon
-            kind={iconKind(row)}
-            src={resolvedIcon.src}
-            matched={resolvedIcon.origin === "name_match"}
-            systemTool={resolvedIcon.systemTool ?? false}
-          />
-          <span class="overview-workload-name">
-            <strong title={row.kind === "process" ? row.detail.process.exe || row.detail.process.name : row.detail.label}>{rowLabel(row)}</strong>
-            {#if secondaryLabel(row)}<small>{secondaryLabel(row)}</small>{/if}
+  <div class="overview-panels">
+    <section class="overview-workloads" aria-labelledby="leading-workloads-heading">
+      <header>
+        <h3 id="leading-workloads-heading">Top processes</h3>
+        <div class="overview-order">
+          {#if orderUpdateAvailable}
+            <span>Order paused</span>
+            <button type="button" onclick={applyOrderUpdate}>Update</button>
+
+          {/if}
+        </div>
+        <button type="button" onclick={onOpenExplore}>View all in Explore</button>
+      </header>
+
+      <div class="overview-columns" aria-hidden="true">
+        <span>Name</span>
+        {#each columns as metric, index (metric)}
+          <span data-column={index} title={metric === "cpu" ? "100% = one core. Average of the last five readings." : metric === "memory" ? "Resident memory" : "Average of the last five readings."}>
+            {#if index === 0}↓ {/if}{resourcesByMode[metric].label}
           </span>
-          <span><small title="Percent of one CPU core — 100% is one fully busy core">CPU / core</small><strong>{overviewMetricValue(row, "cpu")}</strong></span>
-          <span><small>Memory</small><strong>{overviewMetricValue(row, "memory")}</strong></span>
-          <span class="overview-workload-io"><small>I/O</small><strong>{overviewMetricValue(row, "disk")}</strong></span>
-          <span class="overview-workload-network"><small>Network</small><strong>{overviewMetricValue(row, "network")}</strong></span>
-          <span class="overview-workload-link" aria-hidden="true">Inspect</span>
+        {/each}
+      </div>
+      <div class="overview-workload-list" role="group" aria-label="Leading workloads"
+        onpointerenter={() => setInteraction("pointer", true)}
+        onpointerleave={() => setInteraction("pointer", false)}
+        onfocusin={() => setInteraction("focus", true)}
+        onfocusout={handleFocusOut}>
+        {#each displayRows as row (processViewRowKey(row))}
+          {@const resolvedIcon = rowIcon(row)}
+          {@const missing = staleKeys.has(processViewRowKey(row))}
+          <button
+            type="button"
+            data-workload-id={processViewRowKey(row)}
+            onclick={() => onSelectWorkload(processViewRowKey(row))}
+          >
+            <ProcessIcon
+              kind={iconKind(row)}
+              src={resolvedIcon.src}
+              matched={resolvedIcon.origin === "name_match"}
+              systemTool={resolvedIcon.systemTool ?? false}
+            />
+            <span class="overview-workload-name">
+              <span class="visually-hidden">Open </span>
+              <strong title={row.kind === "process" ? row.detail.process.exe || row.detail.process.name : row.detail.label}>{rowLabel(row)}</strong>
+              <span class="visually-hidden"> in Explore</span>
+              {#if missing}<small>No longer ranked</small>{:else if secondaryLabel(row)}<small>{secondaryLabel(row)}</small>{/if}
+            </span>
+            {#each columns as metric, index (metric)}
+              {@const value = missing ? "—" : overviewMetricValue(row, metric)}
+              <span class="workload-metric" data-column={index} title={value === "Unavailable" ? value : undefined}>
+                <small class="visually-hidden">{resourcesByMode[metric].label}</small>
+                {#if value === "Unavailable"}<span aria-hidden="true">—</span><span class="visually-hidden">{value}</span>{:else}{value}{/if}
+              </span>
+            {/each}
+          </button>
+        {:else}
+          <p class="overview-empty">{status.primaryResource === "disk" ? "No process I/O readings." : leadingValue || "No readings."}</p>
+        {/each}
+      </div>
+      <footer>
+        {#if leadingNarrativeGenerated && leadingRow}
+          <div class="overview-contributor">
+            <button type="button" onclick={() => leadingRow && onSelectWorkload(leadingRow.detail.workload_id)}>
+              {leadingValue} <small>· Local AI</small>
+            </button>
+          </div>
+        {:else if !leadingRow && status.primaryResource === "disk"}
+          <span class="overview-summary-note">{leadingValue}</span>
+        {/if}
+        <button type="button" onclick={onInspectResource}>
+          System details
+          <ArrowRight size={14} aria-hidden="true" />
         </button>
-      {:else}
-        <p class="overview-empty">No workloads have an available {status.primaryResource === "disk" ? "read/write I/O" : status.primaryResource} measurement in this sample.</p>
-      {/each}
-    </div>
-  </section>
+      </footer>
+    </section>
+
+    <section class="overview-machine" aria-labelledby="machine-heading">
+      <h3 id="machine-heading">This machine</h3>
+      <dl>
+        <div><dt>OS</dt><dd>{machine?.os || "—"}</dd></div>
+        <div><dt>Processor</dt><dd>{machine?.processor || "—"}</dd></div>
+        <div><dt>Physical cores</dt><dd>{machine?.physical_cores || "—"}</dd></div>
+        <div><dt>Logical cores</dt><dd>{machine?.logical_cores || "—"}</dd></div>
+        <div><dt>Total memory</dt><dd>{memoryAvailable ? formatBytes(snapshot.system.memory_total_bytes) : "—"}</dd></div>
+        <div><dt>Uptime</dt><dd>{uptime(machine?.boot_time_s, snapshot.sampled_at_ms)}</dd></div>
+        <div><dt>Processes</dt><dd>{sampled ? snapshot.total_process_count.toLocaleString() : "—"}</dd></div>
+      </dl>
+      <footer><button type="button" onclick={onOpenDiagnostics} aria-label="View diagnostics">Diagnostics <ArrowRight size={14} aria-hidden="true" /></button></footer>
+    </section>
+  </div>
+
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (Long collector notices must scroll by keyboard.) -->
+  <div class="overview-status-copy" class:visually-hidden={!showStatus}
+    role="region" aria-labelledby="overview-heading" tabindex={showStatus ? 0 : undefined}>
+    {#if status.attention.tone !== "healthy"}
+      <div class="overview-attention">
+        <strong>{status.attention.title}</strong>
+        {#if status.attention.detail !== status.summary}<p>{status.attention.detail}</p>{/if}
+      </div>
+    {:else if showStatus}
+      <strong>{status.headline}</strong>
+    {/if}
+    <p id="overview-summary">{status.summary}</p>
+  </div>
 </main>

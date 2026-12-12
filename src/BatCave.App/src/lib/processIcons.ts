@@ -66,6 +66,14 @@ export function processIconFamily(name: string): string | null {
   return family;
 }
 
+// An embedded command can carry its host application's icon. A shared
+// executable name alone never makes that icon representative of another job.
+function iconFamily(process: ProcessIconCandidate): string | null {
+  const name = processIconFamily(process.name);
+  const app = process.exe?.match(/(?:^|\/)([^/]+)\.app\/Contents\//i)?.[1];
+  return app && processIconFamily(app) !== name ? null : name;
+}
+
 export function buildResolvedProcessIconCatalog(
   processes: readonly ProcessIconCandidate[],
   nativeIcons: Readonly<Record<string, string>>,
@@ -74,8 +82,9 @@ export function buildResolvedProcessIconCatalog(
 
   for (const process of processes) {
     const nativeIcon = nativeIcons[processIconKey(process)];
-    const family = processIconFamily(process.name);
-    if (!nativeIcon || !family) continue;
+    if (!nativeIcon) continue;
+    const family = iconFamily(process);
+    if (!family) continue;
 
     const familyIcons = donors.get(family) ?? new Set<string>();
     familyIcons.add(nativeIcon);
@@ -91,7 +100,7 @@ export function buildResolvedProcessIconCatalog(
       continue;
     }
 
-    const family = processIconFamily(process.name);
+    const family = iconFamily(process);
     const familyIcons = family ? donors.get(family) : undefined;
     if (familyIcons?.size === 1) {
       catalog[key] = { src: familyIcons.values().next().value, origin: "name_match" };

@@ -341,10 +341,10 @@ export function displayGroupMetricValue<T>(
     return "Limited";
   }
   const formatted = formatter(value);
-  if (metric.quality === "partial" || coverage.available < coverage.total) {
-    return `${formatted} · ${coverage.available}/${coverage.total} · limited`;
+  if (coverage.available < coverage.total) {
+    return `${formatted} · ${coverage.available}/${coverage.total}`;
   }
-  return formatted;
+  return metric.quality === "partial" ? `${formatted} · limited` : formatted;
 }
 
 function groupMetricIsComplete(

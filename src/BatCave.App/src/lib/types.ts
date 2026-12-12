@@ -304,6 +304,8 @@ export interface ProcessViewProcessRow {
 }
 
 export interface ProcessViewGroupRow {
+  /** Shown only when multiple groups share this display name. */
+  root_pid?: string;
   kind: "group";
   detail: GroupDetail;
   icon_kind: string;

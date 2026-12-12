@@ -1,36 +1,26 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import {
-    processCountLabel,
-    windowProcessViewRows,
-    type ProcessColumn,
-    type SortKey,
-  } from "../../process";
+  import type { ProcessColumn, SortKey } from "../../process";
   import type { ResolvedProcessIconCatalog } from "../../processIcons";
-  import type { ProcessFocusMode, ProcessViewRow, RuntimePlatform, SortDirection } from "../../types";
+  import type { ProcessViewRow, RuntimePlatform, SortDirection } from "../../types";
   import MobileProcessList from "./MobileProcessList.svelte";
   import ProcessTable from "./ProcessTable.svelte";
 
   export let processRows: ProcessViewRow[] = [];
-  export let totalProcessCount = 0;
-  export let focusMode: ProcessFocusMode = "all";
-  export let searchText = "";
   export let columns: ProcessColumn[] = [];
   export let selectedWorkloadId = "";
+  export let selectedGroup: string | undefined;
   export let sortKey: SortKey = "attention";
   export let sortDirection: SortDirection;
   export let processIcons: ResolvedProcessIconCatalog = {};
   export let rankingUpdateAvailable = false;
-  export let exitedRowKeys: Set<string> = new Set();
-  export let ghostLabel = "Exited";
+  export let staleKeys: Set<string> = new Set();
   export let platform: RuntimePlatform = "fixture";
   export let onSelect: (pid: string) => void;
   export let onToggleSort: (key: SortKey) => void;
   // oxlint-disable-next-line no-unassigned-vars -- Svelte assigns this required component prop.
   export let onInteractionChange: (active: boolean) => void;
-  export let onExpandedChange: (count: number) => void = () => {};
 
-  const resultWindow = 180;
   let expandedGroups: Record<string, boolean> = {};
   let mobileLayout = false;
   // oxlint-disable-next-line no-unassigned-vars -- Svelte assigns this element binding before onMount.
@@ -70,22 +60,16 @@
     };
   });
 
-  $: visibleRows = windowProcessViewRows(processRows, resultWindow);
   $: visibleGroupKeys = new Set(
-    visibleRows.flatMap((row) => (row.kind === "group" ? [row.detail.group_key] : [])),
+    processRows.flatMap((row) => (row.kind === "group" ? [row.detail.group_key] : [])),
   );
   $: pruneExpandedGroups(visibleGroupKeys);
-  $: rankedCount = processRows.filter((row) => row.kind === "group" || !row.is_grouped).length;
-  $: visibleRankedCount = visibleRows.filter((row) => row.kind === "group" || !row.is_grouped).length;
-  $: countLabel = processCountLabel(rankedCount, totalProcessCount, focusMode, searchText);
-  $: queueTitle = focusMode === "attention" ? "Busy now" : focusMode === "io" ? "I/O active" : "All apps";
 
   function toggleGroup(key: string): void {
     const next = { ...expandedGroups };
     if (next[key]) delete next[key];
     else next[key] = true;
     expandedGroups = next;
-    onExpandedChange(Object.keys(next).length);
   }
 
   function pruneExpandedGroups(visibleKeys: Set<string>): void {
@@ -93,29 +77,22 @@
     if (!currentKeys.some((key) => !visibleKeys.has(key))) return;
 
     expandedGroups = Object.fromEntries(currentKeys.filter((key) => visibleKeys.has(key)).map((key) => [key, true]));
-    onExpandedChange(Object.keys(expandedGroups).length);
   }
 </script>
 
 <section
   bind:this={queue}
   class="attention-queue"
-  aria-labelledby="attention-queue-title"
+  aria-labelledby="explore-heading"
   tabindex="-1"
   data-order-held={rankingUpdateAvailable || undefined}
 >
-  <header class="queue-heading">
-    <div>
-      <h2 id="attention-queue-title">{queueTitle} <small>{countLabel}</small></h2>
-    </div>
-  </header>
-
   {#if mobileLayout}
     <MobileProcessList
-      processRows={visibleRows}
-      {exitedRowKeys}
-      {ghostLabel}
+      {processRows}
+      {staleKeys}
       {selectedWorkloadId}
+      {selectedGroup}
       {processIcons}
       {expandedGroups}
       {onSelect}
@@ -125,11 +102,11 @@
     />
   {:else}
     <ProcessTable
-      processRows={visibleRows}
-      {exitedRowKeys}
-      {ghostLabel}
+      {processRows}
+      {staleKeys}
       {columns}
       {selectedWorkloadId}
+      {selectedGroup}
       {sortKey}
       {sortDirection}
       {processIcons}
@@ -138,11 +115,6 @@
       {onToggleSort}
       onToggleGroup={toggleGroup}
       {onInteractionChange}
-      {platform}
     />
-  {/if}
-
-  {#if rankedCount > visibleRankedCount}
-    <p class="result-window-note">Showing the first {visibleRankedCount} of {rankedCount} apps and processes. Search to narrow the list.</p>
   {/if}
 </section>
