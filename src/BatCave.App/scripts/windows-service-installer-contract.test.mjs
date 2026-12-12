@@ -313,11 +313,32 @@ test("installer owns one recorded Start projection and GUI startup creates none"
   );
 });
 
+test("In-place upgrades retire only old package files in real installation directories", async () => {
+  const upgrade = between(
+    await text("windows/installer-template.nsi"),
+    "; In-place updates skip",
+    "; Auto close this page for passive mode",
+  );
+  // IntOp returns a decimal string. Compare attributes numerically and exclude reparse points.
+  assert.equal(upgrade.match(/IntOp \$0 \$0 & 0x410[^\n]*\n\s*\$\{If\} \$0 = 16\b/gu)?.length, 3);
+  assertOrdered(
+    upgrade,
+    '$BatCaveServiceUpgrade == "1"',
+    '${OrIf} $OldMainBinaryName == "${MAINBINARYNAME}.exe"',
+    '$INSTDIR == "${BATCAVE_INSTALL_DIR}"',
+    'GetFileAttributesW(w "$INSTDIR")',
+  );
+  assert.doesNotMatch(upgrade, /RMDir \/r|\/REBOOTOK|[?*]/iu);
+  assertExactLine(upgrade, 'Delete "$INSTDIR\\${FILE_NAME}"');
+  assertExactLine(upgrade, '${If} ${FileExists} "$INSTDIR\\${FILE_NAME}"');
+  assert.equal(upgrade.match(/!insertmacro BATCAVE_RETIRE_FILE /gu)?.length, 5);
+});
+
 test("Windows installer matches the reviewed Tauri 2.13.0 template and exports signed bytes", async () => {
   const installerTemplate = await text("windows/installer-template.nsi");
   assert.equal(
     createHash("sha256").update(installerTemplate).digest("hex"),
-    "c8699932702142ca557fd1106667e9aab4b5a1b7b3ad8204bb0d806ca34e5b2a",
+    "f6d90773909548915574fe4f70a0f5958d6ff39b69e986eca0c4e1b1b60d4209",
     "compare with the upstream commit recorded in the template and review every change before repinning",
   );
   const guiExport = [

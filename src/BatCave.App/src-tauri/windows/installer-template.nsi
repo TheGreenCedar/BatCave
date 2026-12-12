@@ -470,26 +470,35 @@ Section Install
 
   ; In-place updates skip the old uninstaller. Retire only its fixed package
   ; files after provisioning succeeds. Do not follow redirected directories.
+  !macro BATCAVE_RETIRE_FILE FILE_NAME
+    Delete "$INSTDIR\${FILE_NAME}"
+    ${If} ${FileExists} "$INSTDIR\${FILE_NAME}"
+      !insertmacro BATCAVE_ABORT "Close BatCave and retry setup to remove $INSTDIR\${FILE_NAME}."
+    ${EndIf}
+  !macroend
+
   ${If} $BatCaveServiceUpgrade == "1"
-  ${AndIf} $INSTDIR == "${BATCAVE_INSTALL_DIR}"
-    System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i.r0'
-    IntOp $0 $0 & 0x410 ; FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT
-    ${If} $0 == 0x10
-      System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\foundry-native") i.r0'
-      IntOp $0 $0 & 0x410
-      ${If} $0 == 0x10
-        Delete "$INSTDIR\foundry-native\Microsoft.AI.Foundry.Local.Core.dll"
-        Delete "$INSTDIR\foundry-native\onnxruntime.dll"
-        Delete "$INSTDIR\foundry-native\onnxruntime-genai.dll"
-        RMDir "$INSTDIR\foundry-native"
+  ${OrIf} $OldMainBinaryName == "${MAINBINARYNAME}.exe"
+    ${If} $INSTDIR == "${BATCAVE_INSTALL_DIR}"
+      System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i.r0'
+      IntOp $0 $0 & 0x410 ; FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT
+      ${If} $0 = 16
+        System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\foundry-native") i.r0'
+        IntOp $0 $0 & 0x410
+        ${If} $0 = 16
+          !insertmacro BATCAVE_RETIRE_FILE "foundry-native\Microsoft.AI.Foundry.Local.Core.dll"
+          !insertmacro BATCAVE_RETIRE_FILE "foundry-native\onnxruntime.dll"
+          !insertmacro BATCAVE_RETIRE_FILE "foundry-native\onnxruntime-genai.dll"
+          RMDir "$INSTDIR\foundry-native"
+        ${EndIf}
+        System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\narratives") i.r0'
+        IntOp $0 $0 & 0x410
+        ${If} $0 = 16
+          !insertmacro BATCAVE_RETIRE_FILE "narratives\foundry-model.v1.json"
+          RMDir "$INSTDIR\narratives"
+        ${EndIf}
+        !insertmacro BATCAVE_RETIRE_FILE "THIRD_PARTY_NOTICES.md"
       ${EndIf}
-      System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\narratives") i.r0'
-      IntOp $0 $0 & 0x410
-      ${If} $0 == 0x10
-        Delete "$INSTDIR\narratives\foundry-model.v1.json"
-        RMDir "$INSTDIR\narratives"
-      ${EndIf}
-      Delete "$INSTDIR\THIRD_PARTY_NOTICES.md"
     ${EndIf}
   ${EndIf}
 
