@@ -9,7 +9,7 @@ use std::{
     process::ExitCode,
 };
 
-// Windows NSIS includes the offline WebView2 runtime and exceeds 256 MiB.
+// Older Windows installers with the offline WebView2 runtime exceed 256 MiB.
 // Match the public release verifier's 1 GiB ceiling while bounding this buffer.
 const MAX_UPDATER_BYTES: u64 = 1024 * 1024 * 1024;
 
@@ -134,7 +134,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_the_current_offline_windows_installer_size() {
+    fn reads_the_legacy_offline_windows_installer_size() {
         // Exact size of the NSIS artifact from main run 34030695605. Its offline
         // WebView2 payload exceeds the former 256 MiB macOS archive limit.
         let fixture = tempfile::NamedTempFile::new().unwrap();

@@ -339,12 +339,12 @@ test("rejects a BatCave publisher relabeled as preserved upstream code", () => {
   assert.throws(() => validateReleaseEvidencePacket(packet), /invalid signing disposition/u);
 });
 
-test("allows only the WebView installer to retain a Microsoft signature", () => {
+test("allows only the WebView bootstrapper to retain a Microsoft signature", () => {
   const packet = releaseEvidence();
   const signature = packet.assets[0].signatures.authenticode;
   const webView = {
     ...signature.files[0],
-    name: "MicrosoftEdgeWebView2RuntimeInstaller.exe",
+    name: "MicrosoftEdgeWebview2Setup.exe",
     sha256: `sha256:${"e".repeat(64)}`,
     disposition: "upstream_preserved",
     subject: "CN=Microsoft Corporation",
@@ -356,6 +356,7 @@ test("allows only the WebView installer to retain a Microsoft signature", () => 
   for (const [change, error] of [
     [{ subject: signature.subject }, /trusted upstream publisher/u],
     [{ original_sha256: webView.sha256 }, /must be null/u],
+    [{ name: "MicrosoftEdgeWebView2RuntimeInstaller.exe" }, /unexpected PE/u],
     [{ name: "unexpected.dll" }, /unexpected PE/u],
     [{ ...signature.files[0], name: "unexpected.dll", disposition: "batcave_signed" }, /unexpected PE/u],
   ]) {

@@ -123,6 +123,25 @@ export function buildWindowsStorePreflightReceipt(listing, tag, installerPath, s
   if (!SHA256.test(record.certificate_sha256) || !record.rfc3161_timestamp_utc) {
     fail("installer inventory must retain its leaf certificate and RFC3161 timestamp");
   }
+  // A bootstrapper still needs a network connection when WebView2 is absent.
+  const offline = signingInventory.files.filter(
+    ({ name }) => name === "MicrosoftEdgeWebView2RuntimeInstaller.exe",
+  );
+  const [runtime] = offline;
+  if (
+    signingInventory.files.some(({ name }) => name === "MicrosoftEdgeWebview2Setup.exe") ||
+    offline.length !== 1 ||
+    runtime.disposition !== "upstream_preserved" ||
+    runtime.original_sha256 !== null ||
+    !/^CN=Microsoft (?:Corporation|Windows)(?:,|$)/u.test(runtime.publisher_subject) ||
+    runtime.authenticode_status !== "valid" ||
+    !SHA256.test(runtime.sha256) ||
+    !SHA256.test(runtime.certificate_sha256) ||
+    !SHA256.test(runtime.timestamp_certificate_sha256) ||
+    !runtime.rfc3161_timestamp_utc
+  ) {
+    fail("Store preflight requires the signed offline WebView2 installer in the final inventory");
+  }
   const url = listing.distribution.versioned_url_template
     .replace("{tag}", encodeURIComponent(tag))
     .replace("{version}", version);

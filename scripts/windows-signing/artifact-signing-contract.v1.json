@@ -46,10 +46,10 @@
     "uninstall.exe"
   ],
   "upstream_publishers": ["^CN=Microsoft Corporation(?:,|$)", "^CN=Microsoft Windows(?:,|$)"],
-  "upstream_files": ["MicrosoftEdgeWebView2RuntimeInstaller.exe"],
+  "upstream_files": ["MicrosoftEdgeWebview2Setup.exe"],
   "upstream_primary_signature_exception": {
-    "name": "MicrosoftEdgeWebView2RuntimeInstaller.exe",
-    "sha256": "00e9d4b9a1fc262393234092f4aa5ec565479caed2801d2df01634a7429674eb",
+    "name": "MicrosoftEdgeWebview2Setup.exe",
+    "sha256": "aa0d34bc63ae42c4f6164c2ee6ecfdf573004a2d073234ef23394a8d8ada2577",
     "signature_index": 0
   }
 }

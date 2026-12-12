@@ -17,6 +17,14 @@ function section(source, start, end) {
 }
 
 assert.match(generated, /!include ".*\\windows\\nsis-hooks\.nsh"/u);
+assert.match(generated, /^!include "webview2\.nsh"\r?$/mu);
+assert.match(generated, /^!define INSTALLWEBVIEW2MODE "embedBootstrapper"\r?$/mu);
+assert.match(
+  generated,
+  /^!define WEBVIEW2BOOTSTRAPPERPATH ".*\\MicrosoftEdgeWebview2Setup\.exe"\r?$/mu,
+);
+assert.match(generated, /^!define WEBVIEW2INSTALLERPATH ""\r?$/mu);
+assert.match(generated, /^!define MINIMUMWEBVIEW2VERSION ""\r?$/mu);
 assert.doesNotMatch(
   generated,
   /Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\batcave-monitor\.exe/iu,
@@ -115,6 +123,58 @@ SectionEnd
     console.log(
       "Windows upgrade removed five retired files and preserved unrelated and redirected files.",
     );
+
+    // Run Tauri's section with controlled registry readings and a harmless stand-in for setup.
+    const webview = await readFile(resolve(generatedPath, "../webview2.nsh"), "utf8");
+    const probe = webview
+      .replaceAll("$TEMP", "$EXEDIR")
+      .replace(
+        /ReadRegStr \$Webview2Version (HKLM|HKCU) .+/gu,
+        'ReadEnvStr $Webview2Version "TEST_$1"',
+      )
+      .replace(
+        'ExecWait "$Webview2InstallerPath ${WEBVIEW2INSTALLERARGS} /install" $Webview2InstallExitCode',
+        "StrCpy $Webview2InstallExitCode 0",
+      );
+    assert.doesNotMatch(
+      probe,
+      /(?:ReadRegStr \$Webview2Version|ExecWait "\$Webview2InstallerPath)/u,
+    );
+    await writeFile(
+      resolve(root, "webview-probe.nsi"),
+      `
+!include LogicLib.nsh
+!include x64.nsh
+!define INSTALLWEBVIEW2MODE "embedBootstrapper"
+!define WEBVIEW2BOOTSTRAPPERPATH "probe.nsi"
+!define MINIMUMWEBVIEW2VERSION ""
+Name "WebView2 setup test"
+OutFile "webview-probe.exe"
+RequestExecutionLevel user
+SilentInstall silent
+Var UpdateMode
+Section
+  ReadEnvStr $UpdateMode "TEST_UPDATE"
+SectionEnd
+${probe}
+`,
+    );
+    execFileSync(compiler, ["-V2", "webview-probe.nsi"], { cwd: root });
+    const helper = resolve(root, "MicrosoftEdgeWebview2Setup.exe");
+    for (const [machine, user, update, expected] of [
+      ["1", "", "0", false],
+      ["", "1", "0", false],
+      ["", "", "1", false],
+      ["", "", "0", true],
+    ]) {
+      execFileSync(resolve(root, "webview-probe.exe"), [], {
+        cwd: root,
+        timeout: 15000,
+        env: { ...process.env, TEST_HKLM: machine, TEST_HKCU: user, TEST_UPDATE: update },
+      });
+      assert.equal(existsSync(helper), expected, JSON.stringify({ machine, user, update }));
+    }
+    console.log("WebView2 helper extracted only for a fresh install with no runtime.");
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }

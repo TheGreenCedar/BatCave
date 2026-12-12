@@ -58,6 +58,8 @@ jobs:
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -116,6 +118,32 @@ jobs:
       - name: Prepare digest-pinned Windows signing test tools
         shell: pwsh
         run: ./scripts/install-artifact-signing-tools.ps1 -Destination "${{ runner.temp }}\artifact-signing-test-tools"
+
+      - name: Check Microsoft signatures when the WebView2 policy changes
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $policy = 'scripts/windows-signing/artifact-signing-contract.v1.json'
+          git diff --quiet HEAD^ HEAD -- $policy
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          if ($LASTEXITCODE -ne 1) { throw 'Could not compare signing policies.' }
+          $pin = (Get-Content $policy -Raw | ConvertFrom-Json).upstream_primary_signature_exception
+          $helper = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $helper -TimeoutSec 60
+          $hash = (Get-FileHash $helper -Algorithm SHA256).Hash.ToLowerInvariant()
+          $signature = Get-AuthenticodeSignature $helper
+          Write-Host "WebView2 SHA-256 $hash"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -cnotmatch '^CN=Microsoft Corporation,' -or !$signature.TimeStamperCertificate) {
+            throw 'Expected a valid timestamped Microsoft signature.'
+          }
+          & $env:BATCAVE_SIGNTOOL_PATH verify /pa /all /v $helper
+          if ($LASTEXITCODE -ne 0) {
+            if ($LASTEXITCODE -ne 1 -or $hash -cne $pin.sha256 -or (Split-Path $helper -Leaf) -cne $pin.name) {
+              throw 'Unrecognized Microsoft helper or verification error.'
+            }
+            Write-Warning 'The matching helper needs primary signature verification.'
+            & $env:BATCAVE_SIGNTOOL_PATH verify /pa /ds 0 /tw /v $helper
+          }
 
       - name: Exercise the isolated Windows signing test profile
         timeout-minutes: 5

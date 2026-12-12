@@ -1,6 +1,6 @@
 # Microsoft Store EXE submission checklist
 
-This prepares the existing per-machine NSIS installer for a Microsoft Store MSI/EXE listing. It does not authorize a Partner Center submission or a public release.
+The 0.2.2 download is **ineligible** for this checklist. A PC without WebView2 needs internet access during setup. Store submission requires a separate, self-contained installer.
 
 ## Package
 

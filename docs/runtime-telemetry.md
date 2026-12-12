@@ -253,7 +253,7 @@ V4 baseline artifacts record `measurement_origin: owned_sampling_engine_refresh_
 - Pull requests and `codex/**` pushes run Windows and Linux validation without bundles.
 - Pull requests and `codex/**` pushes also check and lint Apple Silicon macOS and build the `aarch64-apple-darwin` target without packaging.
 - Pull requests run dependency review and fail on new moderate-or-higher advisories.
-- Pushes to `main` and manual bundle runs produce an offline-capable Windows NSIS installer, Linux deb/AppImage artifacts, and an ad-hoc-signed Apple Silicon Mac `.app`/DMG retained for 90 days. The Windows artifact embeds the WebView2 Evergreen Standalone Installer, trading roughly 127 MB of package size for install-time network independence while retaining Evergreen servicing.
+- Pushes to `main` and manual bundle runs produce a Windows NSIS installer, Linux deb/AppImage artifacts and an ad-hoc-signed Apple Silicon Mac `.app`/DMG retained for 90 days. Windows setup downloads Microsoft’s WebView2 runtime only when it is missing.
 - Monday 09:00 UTC and manual advisory runs audit all npm dependencies at moderate severity and run pinned `cargo-audit 0.23.0`. Both JSON reports are retained for 90 days even when the gate fails. Rust vulnerabilities fail; informational warnings must match the owned, expiring baseline documented in `docs/dependency-advisories.md`. Dependabot proposes weekly compatible npm and Cargo updates.
 
 ## Remaining product work

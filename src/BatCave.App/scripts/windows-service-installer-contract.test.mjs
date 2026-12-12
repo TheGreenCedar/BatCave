@@ -44,6 +44,7 @@ test("Windows bundle packages the collector service beside the asInvoker desktop
   const config = JSON.parse(await text("tauri.windows.conf.json"));
   assert.deepEqual(config.build, { features: ["windows-service"] });
   assert.equal(config.bundle.resources, undefined);
+  assert.equal(config.bundle.windows.webviewInstallMode.type, "embedBootstrapper");
   assert.equal(config.bundle.windows.nsis.compression, "none");
   assert.equal(config.bundle.windows.nsis.installMode, "perMachine");
   assert.equal(config.bundle.windows.nsis.installerHooks, "windows/nsis-hooks.nsh");
