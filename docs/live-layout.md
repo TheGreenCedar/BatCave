@@ -2,13 +2,23 @@
 
 ## Start with the machine
 
-**Overview** shows the operating system, processor, cores, memory, uptime and process count beside the five leading workloads. Pick a resource to rank the list. Open **System details** to compare CPU, memory, disk and network. Choose a graph heading to enlarge it and see details such as individual core loads or disk totals below the graphs.
+In **Overview**, pick CPU, memory, disk or network to see up to five leading workloads. The machine’s processor, cores, memory, uptime and process count sit alongside the list. Open **System details** to see all four graphs and individual core loads. Choose a graph heading to enlarge it in place.
+
+![Overview on macOS with Memory selected. The list ranks workloads by memory use.](images/batcave-021-overview-macos.jpg)
 
 ## Start with a time
 
 In **History**, hover over a graph to compare all four resources at that moment. Click to hold the time and see which processes were running, including any that have since exited. Use the arrow keys to step through readings. **Go live** returns to the moving charts.
 
-Open a process to see that moment across all four graphs. In process, group and system details, hover to compare readings, click to hold a time and use the arrow keys to step through it. **Show latest** resumes live readings. From a process, **System details** carries the selected time across to the machine.
+Here, a click on **Disk** at **13:50:51** ranks the recorded processes by I/O. Three Python processes have the same name. Look at the process ID (PID) to tell them apart.
+
+![History at 13:50:51. The Mac is using 63% CPU. The second Python row shows PID 62787 at 99% of one core.](images/batcave-021-selected-macos.jpg)
+
+Open the second row. PID **62787** had already exited when we opened it. Its four graphs still show that second. **99%** means it used almost one full core. The **63%** above measures the whole machine.
+
+![The exited Python process at 13:50:51 used 99% of one core, 86 MB of memory, 92 KB/s of I/O and no network traffic.](images/batcave-021-process-macos.jpg)
+
+Select a heading to [enlarge one graph](images/batcave-021-expanded-macos.jpg). All four keep the same time. **Show latest** returns to the most recent reading. **System details** takes the selected time back to the machine graphs.
 
 In **Settings**, **Reset chart history** clears the machine graphs and the selected time. You can still open a process in **Explore** to see its own history.
 
