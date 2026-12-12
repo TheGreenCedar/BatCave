@@ -11,33 +11,25 @@
     sortButtonLabel,
     processRowSecondaryLabel,
     processViewRowKey,
-    processViewRowMetrics,
-    workloadSelectionHighlightsRow,
+    workloadReading,
+    processCountText,
+    inspectionLabel,
     workloadSelectionMatchesRow,
     type ProcessColumn,
     type ProcessIconKind,
     type SortKey,
   } from "../../process";
   import {
-    displayGroupMetricValue,
-    displayProcessMetricValue,
-    formatBytes,
-    formatPercent,
-    formatRate,
-    processMemoryTitle,
-  } from "../../format";
-  import { residentMemoryValue } from "../../platformPresentation";
-  import {
     resolvedProcessIcon,
-    type ResolvedProcessIcon,
     type ResolvedProcessIconCatalog,
   } from "../../processIcons";
-  import type { ProcessSample, ProcessViewRow, RuntimePlatform, SortDirection } from "../../types";
+  import type { ProcessViewRow, SortDirection } from "../../types";
   import ProcessIcon from "./ProcessIcon.svelte";
 
   export let processRows: ProcessViewRow[] = [];
   export let columns: ProcessColumn[] = [];
   export let selectedWorkloadId = "";
+  export let selectedGroup: string | undefined;
   export let sortKey: SortKey;
   export let sortDirection: SortDirection;
   export let processIcons: ResolvedProcessIconCatalog = {};
@@ -46,84 +38,7 @@
   export let onToggleSort: (key: SortKey) => void;
   export let onToggleGroup: (key: string) => void = () => {};
   export let onInteractionChange: (active: boolean) => void = () => {};
-  export let platform: RuntimePlatform = "fixture";
-  export let exitedRowKeys: Set<string> = new Set();
-  // Held rows that vanished: "Exited" in the unfiltered list, otherwise they only left the view.
-  export let ghostLabel = "Exited";
-
-  function metricCellTitleFor(row: ProcessViewRow, metric: "cpu" | "io" | "network"): string {
-    return row.kind === "group"
-      ? (row.detail.quality[metric].message ?? "")
-      : (row.detail.process.quality?.[metric]?.message ?? "");
-  }
-
-  function processCountLabel(count: number): string {
-    return `${count} ${count === 1 ? "process" : "processes"}`;
-  }
-
-  function processIcon(process: ProcessSample | undefined): ResolvedProcessIcon {
-    return resolvedProcessIcon(processIcons, process ? process.exe || process.name : undefined);
-  }
-
-  function iconKind(row: ProcessViewRow): ProcessIconKind {
-    return (row.icon_kind as ProcessIconKind) || "process";
-  }
-
-  function networkCellLabel(row: ProcessViewRow): string {
-    if (row.kind === "group") {
-      return displayGroupMetricValue(
-        row.detail.network_bps,
-        row.detail.quality.network,
-        row.detail.coverage.network,
-        formatRate,
-      );
-    }
-    const quality = row.detail.process.quality?.network;
-    return displayProcessMetricValue(row.detail.network_bps, quality, formatRate);
-  }
-
-  function networkCellTitle(row: ProcessViewRow): string {
-    return (
-      (row.kind === "group" ? row.detail.quality.network : row.detail.process.quality?.network)
-        ?.message ?? ""
-    );
-  }
-
-  function cpuCellLabel(row: ProcessViewRow): string {
-    const metrics = processViewRowMetrics(row);
-    if (row.kind === "group") {
-      return displayGroupMetricValue(
-        metrics.cpuPercent,
-        row.detail.quality.cpu,
-        row.detail.coverage.cpu,
-        formatPercent,
-      );
-    }
-    return displayProcessMetricValue(
-      metrics.cpuPercent,
-      row.detail.process.quality?.cpu,
-      formatPercent,
-    );
-  }
-
-  function ioCellLabel(row: ProcessViewRow): string {
-    const metrics = processViewRowMetrics(row);
-    if (row.kind === "group") {
-      return displayGroupMetricValue(
-        metrics.ioBps,
-        row.detail.quality.io,
-        row.detail.coverage.io,
-        formatRate,
-      );
-    }
-    return displayProcessMetricValue(metrics.ioBps, row.detail.process.quality?.io, formatRate);
-  }
-
-  function metricCellTitle(row: ProcessViewRow, metric: "cpu" | "io"): string {
-    return row.kind === "group"
-      ? (row.detail.quality[metric].message ?? "")
-      : (row.detail.process.quality?.[metric]?.message ?? "");
-  }
+  export let staleKeys: Set<string> = new Set();
 
   const interaction = new ProcessInteraction();
 
@@ -138,16 +53,6 @@
     }
   }
 </script>
-
-{#snippet metricCell(ghost: boolean, ghostLabel: string, label: string, title: string)}
-  {#if ghost}
-    <td class="ghost-cell">{ghostLabel}</td>
-  {:else if label === "Unavailable"}
-    <td class="metric-unavailable" title={title || "Unavailable"} aria-label={title ? `Unavailable. ${title}` : "Unavailable"}>—</td>
-  {:else}
-    <td title={title}>{label}</td>
-  {/if}
-{/snippet}
 
 <div
   class="table-wrap attention-table-wrap"
@@ -164,7 +69,7 @@
   }}
   onfocusout={handleFocusOut}
 >
-  <table class="attention-table" class:without-network={!columns.some((column) => column.key === "network")}>
+  <table class="attention-table">
     <thead>
       <tr>
         {#each columns as column}
@@ -202,136 +107,75 @@
     </thead>
     <tbody>
       {#each processRows as row (processViewRowKey(row))}
-        {@const metrics = processViewRowMetrics(row)}
-        {#if row.kind === "group"}
-          {@const resolvedIcon = resolvedProcessIcon(processIcons, row.icon_source)}
-          {@const groupHighlighted = workloadSelectionHighlightsRow(processRows, row, selectedWorkloadId)}
-          {@const groupActionSelected = workloadSelectionMatchesRow(row, selectedWorkloadId)}
-          {@const expanded = !!expandedGroups[row.detail.group_key]}
+        {#if row.kind === "group" || !row.is_grouped || expandedGroups[row.group_key]}
+          {@const group = row.kind === "group" ? row.detail : null}
+          {@const name = row.kind === "group" ? row.detail.label : row.detail.process.name}
+          {@const source = row.kind === "group" ? row.icon_source : row.detail.process.exe || name}
+          {@const icon = resolvedProcessIcon(processIcons, source)}
+          {@const selected = workloadSelectionMatchesRow(row, selectedWorkloadId)}
+          {@const child = row.kind === "process" && row.is_grouped}
+          {@const expanded = !!group && !!expandedGroups[group.group_key]}
           {@const secondaryLabel = processRowSecondaryLabel(row)}
-          {@const ghost = exitedRowKeys.has(processViewRowKey(row))}
+          {@const missing = staleKeys.has(processViewRowKey(row))}
           <tr
-            class:group-selected={groupHighlighted}
-            class="app-group-row"
+            class:group-selected={group && (selected || group.group_key === selectedGroup)}
+            class:app-group-row={group}
             class:expanded
-            class:exited-row={ghost}
+            class:selected={!group && selected}
+            class:child-row={child}
           >
             {#each columns as column}
               {#if column.key === "name"}
                 <td>
                   <div class="process-row-cell">
-                    <button
-                      class="group-expand"
-                      class:expanded
-                      type="button"
-                      aria-expanded={expanded}
-                      data-workload-group-key={row.detail.group_key}
-                      title={expanded ? "Collapse group" : "Expand group"}
-                      aria-label={`${expanded ? "Collapse" : "Expand"} ${row.detail.label} group, ${processCountLabel(row.detail.process_count)}`}
-                      onclick={() => onToggleGroup(row.detail.group_key)}
-                    >
-                      <CaretRight size={16} weight="bold" aria-hidden="true" />
-                    </button>
-                    <button
-                      class="process-button app-group-button"
-                      class:selected={groupActionSelected}
-                      type="button"
-                      aria-pressed={groupActionSelected}
-                      aria-label={`Inspect ${row.detail.label} group`}
-                      aria-disabled={ghost || undefined}
-                      data-workload-id={row.detail.workload_id}
-                      onclick={() => {
-                        if (!ghost) onSelect(row.detail.workload_id);
-                      }}
-                    >
-                      <ProcessIcon
-                        kind={iconKind(row)}
-                        src={resolvedIcon.src}
-                        matched={resolvedIcon.origin === "name_match"}
-                        systemTool={resolvedIcon.systemTool ?? false}
-                      />
-                      <span class="process-name-stack">
-                        <span title={row.detail.label}>{displayProcessName(row.detail.label)}</span>
-                        {#if secondaryLabel}<small>{secondaryLabel}</small>{/if}
+                    {#if group}
+                      <button
+                        class="group-expand"
+                        class:expanded
+                        type="button"
+                        aria-expanded={expanded}
+                        data-workload-group-key={group.group_key}
+                        title={expanded ? "Collapse group" : "Expand group"}
+                        aria-label={`${expanded ? "Collapse" : "Expand"} ${name} group, ${processCountText(group.process_count)}`}
+                        onclick={() => onToggleGroup(group.group_key)}
+                      >
+                        <CaretRight size={16} weight="bold" aria-hidden="true" />
+                      </button>
+                    {:else}
+                      <span class:child class="hierarchy-gutter" aria-hidden="true">
+                        {#if child}<ArrowElbowDownRight size={14} weight="bold" />{/if}
                       </span>
-                    </button>
-                  </div>
-                </td>
-              {:else if column.key === "attention"}
-                <td><span class="impact-label">{row.attention_label || "Sampled"}</span></td>
-              {:else if column.key === "cpu"}
-                {@render metricCell(ghost, ghostLabel, cpuCellLabel(row), metricCellTitleFor(row, "cpu"))}
-              {:else if column.key === "memory"}
-                {@render metricCell(
-                  ghost,
-                  "—",
-                  displayGroupMetricValue(metrics.memoryBytes, row.detail.quality.memory, row.detail.coverage.memory, formatBytes),
-                  row.detail.quality.memory?.message ?? "",
-                )}
-              {:else if column.key === "io"}
-                {@render metricCell(ghost, "—", ioCellLabel(row), metricCellTitleFor(row, "io"))}
-              {:else if column.key === "network"}
-                {@render metricCell(ghost, "—", networkCellLabel(row), metricCellTitleFor(row, "network"))}
-              {:else}
-                <td></td>
-              {/if}
-            {/each}
-          </tr>
-        {:else if !row.is_grouped || expandedGroups[row.group_key]}
-          {@const process = row.detail.process}
-          {@const resolvedIcon = processIcon(process)}
-          {@const selectionKey = row.detail.workload_id}
-          {@const secondaryLabel = processRowSecondaryLabel(row)}
-          {@const ghost = exitedRowKeys.has(processViewRowKey(row))}
-          <tr
-            class:selected={selectionKey === selectedWorkloadId}
-            class:child-row={row.is_grouped}
-            class:exited-row={ghost}
-          >
-            {#each columns as column}
-              {#if column.key === "name"}
-                <td>
-                  <div class="process-row-cell">
-                    <span class:child={row.is_grouped} class="hierarchy-gutter" aria-hidden="true">
-                      {#if row.is_grouped}<ArrowElbowDownRight size={14} weight="bold" />{/if}
-                    </span>
+                    {/if}
                     <button
                       class="process-button"
-                      class:selected={selectionKey === selectedWorkloadId}
+                      class:app-group-button={group}
+                      class:selected
                       type="button"
-                      aria-pressed={selectionKey === selectedWorkloadId}
-                      aria-label={`Inspect ${process.name}, PID ${process.pid}`}
-                      aria-disabled={ghost || undefined}
-                      data-workload-id={selectionKey}
-                      onclick={() => {
-                        if (!ghost) onSelect(selectionKey);
-                      }}
+                      aria-pressed={selected}
+                      aria-label={inspectionLabel(row, missing)}
+                      data-workload-id={row.detail.workload_id}
+                      onclick={() => onSelect(row.detail.workload_id)}
                     >
                       <ProcessIcon
-                        kind={iconKind(row)}
-                        src={resolvedIcon.src}
-                        matched={resolvedIcon.origin === "name_match"}
-                        systemTool={resolvedIcon.systemTool ?? false}
+                        kind={(row.icon_kind as ProcessIconKind) || "process"}
+                        src={icon.src}
+                        matched={icon.origin === "name_match"}
+                        systemTool={icon.systemTool ?? false}
                       />
                       <span class="process-name-stack">
-                        <span title={process.exe || process.name}>{displayProcessName(process.name)}</span>
+                        <span title={group ? name : source}>{displayProcessName(name)}</span>
                         {#if secondaryLabel}<small>{secondaryLabel}</small>{/if}
                       </span>
                     </button>
                   </div>
                 </td>
-              {:else if column.key === "attention"}
-                <td><span class="impact-label">{row.attention_label || "Sampled"}</span></td>
-              {:else if column.key === "cpu"}
-                {@render metricCell(ghost, ghostLabel, cpuCellLabel(row), metricCellTitleFor(row, "cpu"))}
-              {:else if column.key === "memory"}
-                {@render metricCell(ghost, "—", residentMemoryValue(process, platform), processMemoryTitle(process))}
-              {:else if column.key === "io"}
-                {@render metricCell(ghost, "—", ioCellLabel(row), metricCellTitleFor(row, "io"))}
-              {:else if column.key === "network"}
-                {@render metricCell(ghost, "—", networkCellLabel(row), metricCellTitleFor(row, "network"))}
               {:else}
-                <td></td>
+                {@const cell = workloadReading(row, column.key, missing)}
+                {#if cell.label === "Unavailable"}
+                  <td class="metric-unavailable" title={cell.title || "Unavailable"} aria-label={cell.title ? `Unavailable. ${cell.title}` : "Unavailable"}>—</td>
+                {:else}
+                  <td class:ghost-cell={missing} title={cell.title}>{cell.label}</td>
+                {/if}
               {/if}
             {/each}
           </tr>

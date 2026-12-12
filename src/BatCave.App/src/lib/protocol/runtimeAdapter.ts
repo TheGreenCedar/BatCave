@@ -36,8 +36,6 @@ export function adaptWorkloadRows(
   workloads: RuntimeSnapshotPayloadV4["workloads"],
   payload: MeasurementCatalog,
 ) {
-  const processRows = new Map<string, ProcessViewRow>();
-  const groupRows = new Map<string, ProcessViewRow>();
   const processes: ProcessSample[] = [];
   const limitedProcessIds = new Set(
     workloads.flatMap((workload) =>
@@ -47,27 +45,33 @@ export function adaptWorkloadRows(
     ),
   );
 
-  for (const workload of workloads) {
-    if (workload.kind === "process") {
-      const row = adaptProcessRow(workload.detail, payload);
-      processRows.set(workload.detail.stable_id, row);
-      processes.push(row.detail.process);
-    } else {
-      groupRows.set(
-        workload.detail.stable_id,
-        adaptGroupRow(workload.detail, payload, limitedProcessIds),
-      );
-    }
-  }
-  const process_view_rows = workloads.flatMap((workload) => {
-    const row =
-      workload.kind === "process"
-        ? processRows.get(workload.detail.stable_id)
-        : groupRows.get(workload.detail.stable_id);
-    return row ? [row] : [];
+  const process_view_rows: ProcessViewRow[] = workloads.map((workload) => {
+    if (workload.kind === "group")
+      return adaptGroupRow(workload.detail, payload, limitedProcessIds);
+    const row = adaptProcessRow(workload.detail, payload);
+    processes.push(row.detail.process);
+    return row;
   });
 
+  labelRepeatedGroups(process_view_rows);
   return { processes, process_view_rows };
+}
+
+export function labelRepeatedGroups(rows: ProcessViewRow[]): void {
+  const roots = new Map<string, string>();
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (row.kind === "group") {
+      counts.set(row.detail.label, (counts.get(row.detail.label) ?? 0) + 1);
+    } else if (row.is_grouped && !row.is_child) {
+      roots.set(row.group_key, row.detail.process.pid);
+    }
+  }
+  for (const row of rows) {
+    if (row.kind !== "group" || (counts.get(row.detail.label) ?? 0) < 2) continue;
+    const root = roots.get(row.detail.group_key);
+    if (root) row.root_pid = root;
+  }
 }
 
 export function adaptRuntimePayload(payload: RuntimeSnapshotPayloadV4): RuntimeSnapshot {

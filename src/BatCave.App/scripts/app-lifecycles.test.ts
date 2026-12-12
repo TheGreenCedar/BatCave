@@ -4,17 +4,9 @@ import test from "node:test";
 import { makeFixtureSnapshot } from "../src/lib/fixtures.ts";
 import { startRuntimePolling, type PollScheduler } from "../src/lib/runtimePolling.ts";
 import { StableUpdateController } from "../src/lib/stableUpdate.ts";
-import {
-  combineSeries,
-  emptyProcessTrendState,
-  emptyTrendState,
-  initialWorkloadTrend,
-  nextSystemHistory,
-  nextWorkloadTrend,
-  processRatesFromSamples,
-  trimProcessHistory,
-  trimSystemHistory,
-} from "../src/lib/telemetryHistory.ts";
+import { combineSeries } from "../src/lib/telemetryHistory.ts";
+import { trends, retainSamples } from "../src/lib/monitor.ts";
+import { FixtureInspectionArchive } from "../src/lib/workloadInspection.ts";
 import type { InstallableUpdateResource } from "../src/lib/updateLifecycle.ts";
 import {
   decodeRuntimeSnapshot,
@@ -275,10 +267,8 @@ test("Debian update checks remain package-manager guidance without invoking the 
 
 test("system history advances only through quality-aware bounded series", () => {
   const snapshot = makeFixtureSnapshot(8);
-  const first = nextSystemHistory(emptyTrendState(), snapshot, 2);
-  const second = nextSystemHistory(first, snapshot, 2);
-  const third = nextSystemHistory(second, snapshot, 2);
-
+  const samples = retainSamples([], [makeFixtureSnapshot(6), makeFixtureSnapshot(7), snapshot]);
+  const third = trends(samples.slice(-2), 1000);
   assert.equal(third.cpu.length, 2);
   assert.equal(third.memory.length, 2);
   assert.equal(third.diskRead.length, 2);
@@ -289,10 +279,10 @@ test("system history advances only through quality-aware bounded series", () => 
     quality: "unavailable",
     reason: "collector unavailable",
   };
-  assert.deepEqual(nextSystemHistory(third, snapshot, 2).cpu, []);
+  assert.deepEqual(trends(retainSamples([], [snapshot]), 1000).cpu, []);
 });
 
-test("workload history uses accepted process rates and clears unpublishable group metrics", () => {
+test("historical process lookups use recorded I/O and exclude group totals", () => {
   const snapshot = makeFixtureSnapshot(8);
   const processWorkload = snapshot.process_view_rows.find(
     (row) => row.kind === "process" && !row.is_grouped,
@@ -300,55 +290,23 @@ test("workload history uses accepted process rates and clears unpublishable grou
   assert.equal(processWorkload?.kind, "process");
   if (!processWorkload || processWorkload.kind !== "process") return;
 
-  const rates = processRatesFromSamples(snapshot.processes);
-  const first = initialWorkloadTrend(processWorkload, snapshot.system.memory_total_bytes, rates, 2);
-  const next = nextWorkloadTrend(
-    first,
-    processWorkload,
-    snapshot.system.memory_total_bytes,
-    rates,
-    2,
+  const archive = new FixtureInspectionArchive();
+  archive.observe(snapshot);
+  const member = archive.processesAt(8).find((row) => row.pid === processWorkload.process.pid);
+  assert.equal(
+    member?.io,
+    processWorkload.process.io_read_bps + processWorkload.process.io_write_bps,
   );
-  assert.deepEqual(next.readRate, [
-    processWorkload.process.io_read_bps,
-    processWorkload.process.io_read_bps,
-  ]);
-
+  assert.equal(archive.processesAt(9).length, 0);
   const group = snapshot.process_view_rows.find((row) => row.kind === "group")?.detail;
   assert.equal(group?.kind, "group");
   if (!group || group.kind !== "group") return;
-  group.quality.network = { quality: "unavailable", reason: "not sampled" };
-  group.coverage.network = { available: 0, total: group.process_count };
-  const groupTrend = nextWorkloadTrend(
-    { ...emptyProcessTrendState(), networkRate: [99] },
-    group,
-    snapshot.system.memory_total_bytes,
-    rates,
-    2,
+  assert.equal(
+    archive.processesAt(8).some((row) => row.stable_id === group.workload_id),
+    false,
   );
-  assert.deepEqual(groupTrend.networkRate, []);
 });
 
-test("history trimming and aligned combined series preserve chart semantics", () => {
-  const system = {
-    ...emptyTrendState(),
-    cpu: [1, 2, 3],
-    cores: [
-      [1, 2, 3],
-      [4, 5, 6],
-    ],
-  };
-  const process = {
-    ...emptyProcessTrendState(),
-    readRate: [1, 2, 3],
-    writeRate: [4, 5, 6],
-  };
-
-  assert.deepEqual(trimSystemHistory(system, 2).cpu, [2, 3]);
-  assert.deepEqual(trimSystemHistory(system, 2).cores, [
-    [2, 3],
-    [5, 6],
-  ]);
-  assert.deepEqual(trimProcessHistory(process, 2).readRate, [2, 3]);
+test("aligned combined series preserve chart semantics", () => {
   assert.deepEqual(combineSeries([2], [10, 20]), [10, 22]);
 });

@@ -1,16 +1,11 @@
-import {
-  formatBytes,
-  formatPercent,
-  formatRate,
-  displayGroupMetricValue,
-  displayProcessMetricValue,
-} from "./format.ts";
+import { formatPercent, formatRate } from "./format.ts";
 import {
   advanceProcessRanking,
   hasSameProcessOrder,
   ProcessInteraction,
   processViewRowKey,
   processViewRowMetrics,
+  workloadReading,
   rankingNearTie,
   settleProcessRanking,
 } from "./process.ts";
@@ -137,6 +132,7 @@ export class OverviewRanking {
   private lastSettledAt = 0;
   private readonly interaction = new ProcessInteraction();
   updateAvailable = false;
+  staleKeys = new Set<string>();
 
   update(resource: DetailMode, incoming: ProcessViewRow[]): ProcessViewRow[] {
     if (this.resource !== resource) this.lastSettledAt = 0;
@@ -144,8 +140,11 @@ export class OverviewRanking {
     this.resource = resource;
     this.incoming = incoming;
     if (held) {
-      this.rows = advanceProcessRanking(this.rows, incoming, true).rows;
+      const heldRows = advanceProcessRanking(this.rows, incoming, true);
+      this.rows = heldRows.rows;
+      this.staleKeys = heldRows.staleKeys;
     } else {
+      this.staleKeys.clear();
       const settled = settleProcessRanking(
         this.rows,
         incoming,
@@ -163,13 +162,14 @@ export class OverviewRanking {
 
   setInteraction(source: "pointer" | "focus", active: boolean): ProcessViewRow[] {
     this.interacting = this.interaction.set(source, active);
-    if (!this.interacting) this.rows = this.incoming;
+    if (!this.interacting) return this.applyUpdate();
     this.updateAvailable = this.interacting && !hasSameProcessOrder(this.rows, this.incoming);
     return this.rows;
   }
 
   applyUpdate(): ProcessViewRow[] {
     this.rows = this.incoming;
+    this.staleKeys.clear();
     this.lastSettledAt = Date.now();
     this.updateAvailable = false;
     return this.rows;
@@ -220,27 +220,10 @@ function overviewRankValue(row: ProcessViewRow, resource: DetailMode): number {
 
 export function overviewMetricValue(row: ProcessViewRow, resource: DetailMode): string {
   const metric = resource === "disk" ? "io" : resource;
-  const values = processViewRowMetrics(row);
-  const value =
-    resource === "cpu"
-      ? values.cpuPercent
-      : resource === "memory"
-        ? values.memoryBytes
-        : resource === "disk"
-          ? values.ioBps
-          : values.networkBps;
-  const formatter =
-    resource === "cpu" ? formatPercent : resource === "memory" ? formatBytes : formatRate;
-  if (row.kind === "group")
-    return displayGroupMetricValue(
-      value,
-      row.detail.quality[metric],
-      row.detail.coverage[metric],
-      formatter,
-    );
-  const quality = row.detail.process.quality?.[metric];
-  const label = displayProcessMetricValue(value, quality, formatter);
-  return quality?.quality === "partial" ? `${label} · limited` : label;
+  const { label } = workloadReading(row, metric);
+  return row.kind === "process" && row.detail.process.quality?.[metric]?.quality === "partial"
+    ? `${label} · limited`
+    : label;
 }
 
 export function overviewQualityLabel(

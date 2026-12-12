@@ -7,6 +7,7 @@ import {
   decodeWorkloadInspection,
   getWorkloadInspection,
   inspectionSeries,
+  inspectedSample,
 } from "./workloadInspection.ts";
 import { makeFixtureSnapshot } from "./fixtures.ts";
 
@@ -146,6 +147,20 @@ test("timestamp chart retains real zero and inserts nulls for gaps", () => {
   assert.deepEqual(series[0], [1, 3, 5]);
 });
 
+test("pinned readings select the exact sequence or stay missing when history advances", () => {
+  const archive = new FixtureInspectionArchive();
+  const snapshot = makeFixtureSnapshot(8);
+  archive.observe(snapshot);
+  const id = snapshot.process_view_rows[0].detail.workload_id;
+  const [first] = archive.read(id, 72).history;
+  const last = { ...first, sample_seq: first.sample_seq + 2, gap_before: true };
+  assert.equal(inspectedSample([first, last], null), last);
+  assert.equal(inspectedSample([first, last], first.sample_seq), first);
+  assert.equal(inspectedSample([first, last], first.sample_seq + 1), undefined);
+  assert.equal(inspectedSample([last], first.sample_seq), undefined);
+  assert.equal(inspectedSample([], null), undefined);
+});
+
 test("history quality, scope, chronology, identity and retention are validated at the boundary", () => {
   const archive = new FixtureInspectionArchive();
   const snapshot = makeFixtureSnapshot(8);
@@ -219,7 +234,16 @@ test("the production Rust inspection response validates and retains canonical gr
   const inspection = decodeWorkloadInspection(response);
   assert.equal(inspection.status, "current");
   assert.equal(inspection.row?.kind, "group");
-  assert.ok((inspection.catalog?.workloads.length ?? 0) > 1);
+  const [first, second] = inspection.members;
+  assert.deepEqual(
+    inspection.members.map((member) => member.detail.workload_id),
+    ["process:1234:1699999999000", "process:1235:1699999999001"],
+  );
+  assert.equal(first.detail.process.name, second.detail.process.name);
+  assert.equal(first.detail.process.cpu_percent, 8.25);
+  assert.equal(first.detail.process.quality?.cpu?.quality, "estimated");
+  assert.equal(first.detail.process.quality?.network?.quality, "held");
+  assert.equal(first.detail.io_bps, 15);
   assert.equal(inspection.history.length, 1);
 });
 
@@ -242,4 +266,62 @@ test("delivered inspection replies are acknowledged after decoding, including ma
     else await assert.rejects(getWorkloadInspection(invoke, id, 72));
     assert.deepEqual(calls, ["get_workload_inspection", "acknowledge_workload_inspection"]);
   }
+});
+
+test("exited groups retain exactly their member identities and each opens its own history", () => {
+  const archive = new FixtureInspectionArchive();
+  const snapshot = makeFixtureSnapshot(8);
+  archive.observe(snapshot);
+  const group = snapshot.process_view_rows.find((row) => row.kind === "group");
+  assert.ok(group);
+  const id = group.detail.workload_id;
+  const current = archive.read(id, 72);
+  const recorded = current.catalog?.workloads.find((entry) => entry.detail.stable_id === id);
+  assert.ok(recorded?.kind === "group");
+  assert.ok(current.catalog!.workloads.length > recorded.detail.member_ids.length + 1);
+  snapshot.process_view_rows = [];
+  snapshot.overview_rows = [];
+  snapshot.sample_seq += 1;
+  snapshot.publication_seq += 1;
+  snapshot.sampled_at_ms = (snapshot.sampled_at_ms ?? 0) + 1000;
+  snapshot.published_at_ms = snapshot.sampled_at_ms;
+  archive.observe(snapshot);
+
+  const exited = archive.read(id, 72);
+  assert.equal(exited.status, "exited");
+  assert.deepEqual(
+    new Set(exited.members.map((member) => member.detail.workload_id)),
+    new Set(recorded.detail.member_ids),
+  );
+  for (const member of exited.members) {
+    const process = archive.read(member.detail.workload_id, 72);
+    assert.equal(process.status, "exited");
+    assert.deepEqual(process.row, member);
+    assert.deepEqual(process.members, []);
+    assert.equal(process.history[0].sample_seq, exited.history[0].sample_seq);
+  }
+});
+
+test("eviction can’t erase the exact group being read or carry its data to a new selection", async () => {
+  const { refreshOpenInspection } = await import("./workloadInspection.ts");
+  const archive = new FixtureInspectionArchive();
+  const snapshot = makeFixtureSnapshot(8);
+  archive.observe(snapshot);
+  const id = snapshot.process_view_rows.find((row) => row.kind === "group")!.detail.workload_id;
+  const open = archive.read(id, 72);
+  const missing = archive.read("never-collected", 72);
+  const evicted = {
+    ...missing,
+    status: "evicted" as const,
+    stable_id: id,
+    row: null,
+    catalog: null,
+  };
+  const held = refreshOpenInspection(open, evicted);
+  assert.equal(held.status, "released");
+  assert.equal(held.row, open.row);
+  assert.equal(held.history, open.history);
+  assert.equal(refreshOpenInspection(held, missing), missing);
+  assert.equal(refreshOpenInspection(held, open), open);
+  assert.equal(refreshOpenInspection(null, evicted), evicted);
 });

@@ -251,12 +251,14 @@ fn executable_identity(exe: &str) -> Option<String> {
             .position(|parts| parts[0].ends_with(".app") && parts[1] == "Contents")
         {
             let relative = &parts[index + 2..];
-            let main_executable = relative.len() == 2 && relative[0] == "MacOS";
-            let nested_helper = relative.first() == Some(&"Frameworks")
-                && relative.len() >= 5
-                && relative[relative.len() - 2] == "MacOS"
-                && relative[relative.len() - 3] == "Contents"
-                && relative[relative.len() - 4].ends_with(".app");
+            let main_executable = matches!(relative, ["MacOS", _]);
+            // A packaged helper has its own app bundle. Plain tools under Resources
+            // can run independent jobs even when launched by the same application.
+            let nested_helper = matches!(
+                relative,
+                ["Frameworks" | "Helpers" | "Resources", .., bundle, "Contents", "MacOS", _]
+                    if bundle.ends_with(".app")
+            );
             if main_executable || nested_helper {
                 return Some(format!("bundle:/{}", parts[..=index].join("/")));
             }
@@ -404,6 +406,37 @@ mod tests {
         let ids = workload_memberships(&rows);
         assert_eq!(ids[0].key, ids[1].key);
         assert_ne!(ids[0].key, ids[2].key);
+    }
+    #[test]
+    fn packaged_helpers_join_their_app_but_bundled_tool_jobs_stay_separate() {
+        let helper =
+            "/Applications/Editor.app/Contents/Resources/tools/Agent.app/Contents/MacOS/Agent";
+        let tool = "/Applications/Editor.app/Contents/Resources/runtime/bin/node";
+        let rows = [
+            process(
+                "1",
+                None,
+                1,
+                "/Applications/Editor.app/Contents/MacOS/Editor",
+            ),
+            process("2", Some("1"), 2, helper),
+            process(
+                "3",
+                Some("2"),
+                3,
+                "/Applications/Editor.app/Contents/Helpers/View.app/Contents/MacOS/View",
+            ),
+            process("4", Some("2"), 4, tool),
+            process("5", Some("2"), 5, tool),
+            process("6", Some("4"), 6, helper),
+            process("7", None, 7, helper),
+        ];
+        let ids = workload_memberships(&rows);
+        assert_eq!(ids[1].key, ids[0].key);
+        assert_eq!(ids[2].key, ids[0].key);
+        for (index, id) in ids.iter().enumerate().skip(3) {
+            assert_eq!(id.representative_index, index);
+        }
     }
     #[test]
     fn unknown_or_contradictory_identity_never_joins() {

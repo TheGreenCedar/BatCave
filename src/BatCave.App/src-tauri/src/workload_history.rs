@@ -1,4 +1,4 @@
-//! Runtime-owned inspection history. Publications share this archive; readers copy one selection.
+//! Runtime-owned inspection history. Readers request one workload or one sample.
 use crate::{
     contracts::{ProcessSample, ProcessViewRow, RuntimeSnapshot},
     protocol::{
@@ -64,6 +64,21 @@ pub struct WorkloadHistoryPoint {
     pub memory: HistoryObservation,
     pub io: HistoryObservation,
     pub network: HistoryObservation,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProcessAtSample {
+    pub stable_id: String,
+    pub pid: String,
+    pub name: String,
+    pub cpu: Option<f64>,
+    pub memory: Option<f64>,
+    pub io: Option<f64>,
+    pub network: Option<f64>,
+    pub cpu_quality: MetricQualityV4,
+    pub memory_quality: MetricQualityV4,
+    pub io_quality: MetricQualityV4,
+    pub network_quality: MetricQualityV4,
 }
 
 #[derive(Debug, Serialize)]
@@ -214,6 +229,11 @@ impl WorkloadArchive {
         // Encode one disjoint family at a time; never materialize a second complete workload catalog.
         let mut members: HashMap<&str, Vec<usize>> = HashMap::new();
         for (index, row) in rows.iter().enumerate() {
+            // Budget checks run between families. A live process near the end of this
+            // sample must not look exited while we record other families.
+            if let Some(entry) = self.entries.get_mut(&row_id(row, snapshot.sample_seq)) {
+                entry.last_sample_seq = snapshot.sample_seq;
+            }
             if let ProcessViewRow::Process {
                 group_key,
                 is_grouped: true,
@@ -399,13 +419,10 @@ impl WorkloadArchive {
                 entry.history.pop_front();
                 entry.truncated = true;
             }
-            if entry.history.len() == entry.history.capacity()
-                && entry.history.capacity().saturating_mul(2) > MAX_POINTS
-            {
-                // Bound the last growth step instead of reserving 512 slots for 360 points.
-                entry
-                    .history
-                    .reserve_exact(MAX_POINTS - entry.history.len());
+            // Most histories fill together. Limit the spare space bought on a single tick.
+            let len = entry.history.len();
+            if len == entry.history.capacity() && len >= 32 {
+                entry.history.reserve_exact((MAX_POINTS - len).min(32));
             }
             entry.history.push_back(point);
             // Account the actual allocation, including spare capacity while growing.
@@ -564,6 +581,63 @@ impl WorkloadArchive {
     pub fn wants_sample(&self, sample_seq: u64) -> bool {
         sample_seq > self.sample_seq
     }
+
+    /// Join exact per-process observations to their latest retained display names.
+    /// Walk each family once, including those retained for processes that have exited.
+    pub fn processes_at_sample(&self, sample_seq: u64) -> Result<Vec<ProcessAtSample>, String> {
+        if self.failed_sample {
+            return Err("workload_inspection_sample_failed".into());
+        }
+        let mut rows = Vec::new();
+        let mut reply_bytes = 2usize;
+        for (bundle_id, bundle) in &self.bundles {
+            for workload in &bundle.catalog.workloads {
+                let WorkloadDetailV4::Process(process) = workload else {
+                    continue;
+                };
+                let Some(entry) = self.entries.get(&process.stable_id) else {
+                    continue;
+                };
+                // A former family can also contain this process after membership changes.
+                if entry.bundle_id != *bundle_id {
+                    continue;
+                }
+                let Ok(index) = entry
+                    .history
+                    .binary_search_by_key(&sample_seq, |p| p.sample_seq)
+                else {
+                    continue;
+                };
+                let point = &entry.history[index];
+                let name = process
+                    .display_name
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .unwrap_or_default();
+                let row = ProcessAtSample {
+                    stable_id: process.stable_id.clone(),
+                    pid: process.pid.clone(),
+                    name: name.to_owned(),
+                    cpu: point.cpu.value,
+                    memory: point.memory.value,
+                    io: point.io.value,
+                    network: point.network.value,
+                    cpu_quality: point.cpu.quality,
+                    memory_quality: point.memory.quality,
+                    io_quality: point.io.quality,
+                    network_quality: point.network.quality,
+                };
+                // Do not silently omit contenders before the caller chooses a ranking metric.
+                reply_bytes = reply_bytes.saturating_add(serialized_size_bound(&row)? + 1);
+                if reply_bytes > REPLY_BUDGET_BYTES.min(self.budget / 8) {
+                    return Err("workload_inspection_reply_budget_exceeded".into());
+                }
+                rows.push(row);
+            }
+        }
+        Ok(rows)
+    }
+
     pub fn inspect_published(
         &self,
         id: &str,
@@ -1210,23 +1284,27 @@ mod tests {
                 >= before + 100_000 + 9_000 * size_of::<WorkloadDetailV4>()
         );
     }
+    fn separate_processes(template: &ProcessSample, count: u64) -> Vec<ProcessSample> {
+        (0..count)
+            .map(|index| {
+                let mut process = template.clone();
+                process.pid = (10_000 + index).to_string();
+                process.parent_pid = None;
+                process.start_time_ms = 1_000 + index;
+                process.name = format!("process-{index}");
+                process.exe = format!("/usr/bin/process-{index}");
+                process
+            })
+            .collect()
+    }
+
     #[test]
     #[ignore = "bounded archive performance probe; run explicitly with --ignored --nocapture"]
     fn archive_publication_cost_probe() {
         use std::time::{Duration, Instant};
         for count in [128, 512, 1_024] {
             let mut snapshot = fixture();
-            let processes = (0..count)
-                .map(|index| {
-                    let mut process = snapshot.processes[0].clone();
-                    process.pid = (10_000 + index).to_string();
-                    process.parent_pid = None;
-                    process.start_time_ms = 1_000 + index;
-                    process.name = format!("process-{index}");
-                    process.exe = format!("/usr/bin/process-{index}");
-                    process
-                })
-                .collect::<Vec<_>>();
+            let processes = separate_processes(&snapshot.processes[0], count);
             let mut archive = WorkloadArchive::default();
             let mut shaping = Duration::ZERO;
             let mut observation = Duration::ZERO;
@@ -1261,6 +1339,78 @@ mod tests {
             eprintln!("archive processes={count} shaping_mean_ms={:.2} observation_mean_ms={:.2} accounting_only_mean_ms={:.2} retained_bytes={} identities={}", shaping.as_secs_f64() * 1_000.0 / 3.0, observation.as_secs_f64() * 1_000.0 / 3.0, accounting.as_secs_f64()*1_000.0/3.0, archive.retained_bytes(), archive.entries.len());
         }
     }
+    #[test]
+    fn processes_at_sample_preserves_exact_measurements_through_exit_and_pid_reuse() {
+        let mut archive = WorkloadArchive::default();
+        let mut snapshot = fixture();
+        let first_seq = snapshot.sample_seq;
+        archive
+            .observe(&snapshot, &snapshot.process_view_rows, true)
+            .unwrap();
+
+        // Once the child exits, its retained catalog still contains its former parent.
+        // Neither that duplicate nor the group total should appear in the result.
+        let mut parent = snapshot.processes[0].clone();
+        parent.cpu_percent = 0.0;
+        parent.name = r"C:\private\parent.exe".into();
+        parent.network_received_bps = Some(5);
+        parent.network_transmitted_bps = Some(12);
+        parent.quality.as_mut().unwrap().network = Some(crate::contracts::MetricQualityInfo::new(
+            crate::contracts::MetricQuality::Native,
+            crate::contracts::MetricSource::Etw,
+        ));
+        let mut replacement = snapshot.processes[1].clone();
+        let mut sample = |processes: &[ProcessSample]| {
+            snapshot.sample_seq += 1;
+            snapshot.publication_seq += 1;
+            snapshot.sampled_at_ms = snapshot.sampled_at_ms.map(|time| time + 1000);
+            snapshot.published_at_ms += 1000;
+            let rows = crate::runtime_store::shape_full_process_view(processes);
+            archive.observe(&snapshot, &rows, true).unwrap();
+        };
+        sample(std::slice::from_ref(&parent));
+        replacement.start_time_ms += 2_000;
+        replacement.name = "/private/replacement".into();
+        sample(&[replacement]);
+        sample(&[]);
+
+        let before = archive.retained_bytes();
+        let first = archive.processes_at_sample(first_seq).unwrap();
+        assert_eq!(first.len(), 2);
+        assert_eq!(first.iter().filter_map(|row| row.cpu).sum::<f64>(), 12.5);
+        assert_eq!(
+            first.iter().filter_map(|row| row.memory).sum::<f64>(),
+            113536.0
+        );
+        assert_eq!(first.iter().filter_map(|row| row.io).sum::<f64>(), 22.0);
+        assert!(first.iter().all(|row| {
+            row.network.is_none()
+                && row.network_quality == MetricQualityV4::Held
+                && row.cpu_quality == MetricQualityV4::Estimated
+        }));
+        let child = first.iter().find(|row| row.pid == "1235").unwrap();
+        let second = archive.processes_at_sample(first_seq + 1).unwrap();
+        assert_eq!(second.len(), 1);
+        assert_eq!(second[0].name, "parent.exe");
+        assert_eq!(second[0].cpu, Some(0.0));
+        assert_eq!(second[0].network, Some(17.0));
+        let third = archive.processes_at_sample(first_seq + 2).unwrap();
+        assert_eq!(third.len(), 1);
+        assert_eq!(third[0].name, "replacement");
+        assert_eq!(third[0].pid, child.pid);
+        assert_ne!(third[0].stable_id, child.stable_id);
+        assert!(!serde_json::to_string(&first).unwrap().contains("private"));
+        assert!(archive
+            .processes_at_sample(first_seq - 1)
+            .unwrap()
+            .is_empty());
+        assert!(archive
+            .processes_at_sample(first_seq + 3)
+            .unwrap()
+            .is_empty());
+        assert_eq!(archive.retained_bytes(), before);
+    }
+
     #[test]
     fn selection_history_survives_filters_switches_and_exit() {
         let mut archive = WorkloadArchive::default();
@@ -1610,6 +1760,30 @@ mod tests {
             archive.evicted_bytes,
             archive.evicted.iter().map(String::capacity).sum::<usize>()
         );
+    }
+
+    #[test]
+    fn memory_pressure_does_not_erase_the_last_family_in_a_live_sample() {
+        let mut snapshot = fixture();
+        let processes = separate_processes(&snapshot.processes[0], 16);
+        let mut rows = crate::runtime_store::shape_full_process_view(&processes);
+        let mut archive = WorkloadArchive::with_budget(512 * 1024);
+        for tick in 1..=180 {
+            snapshot.sample_seq += 1;
+            snapshot.publication_seq += 1;
+            snapshot.sampled_at_ms = snapshot.sampled_at_ms.map(|time| time + 1_000);
+            rows.reverse();
+            archive.observe(&snapshot, &rows, true).unwrap();
+            assert!(archive.retained_bytes() <= budget_target(&archive));
+            if tick >= MIN_TRIMMED_POINTS {
+                let seq = snapshot.sample_seq + 1 - MIN_TRIMMED_POINTS as u64;
+                assert_eq!(
+                    archive.processes_at_sample(seq).unwrap().len(),
+                    processes.len(),
+                    "tick {tick}"
+                );
+            }
+        }
     }
 
     #[test]

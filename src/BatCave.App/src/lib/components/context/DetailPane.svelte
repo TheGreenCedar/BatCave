@@ -1,19 +1,23 @@
 <script lang="ts">
   import type { WorkloadInspection } from "../../workloadInspection";
+  import InspectionChart from "../../InspectionChart.svelte";
+  import ArrowLeft from "phosphor-svelte/lib/ArrowLeft";
+  import Desktop from "phosphor-svelte/lib/Desktop";
+  import Copy from "phosphor-svelte/lib/Copy";
+  import ProcessIcon from "../processes/ProcessIcon.svelte";
+  import { displayProcessName } from "../../cockpit";
+  import { processCountText, processIdentity, processStatusLabel } from "../../process";
+  import { accessLabel, displayGroupMetricValue } from "../../format";
   import X from "phosphor-svelte/lib/X";
   import { focusDialogStart, trapDialogFocus } from "../../dialogFocus";
   import type { TelemetryPresentation } from "../../telemetryPresentation";
   import type { DetailMode } from "../metrics/types";
   import type { ProcessIconKind } from "../../process";
   import type { PlatformPresentation } from "../../platformPresentation";
-  import type { ResolvedProcessIconCatalog } from "../../processIcons";
   import type { ChartPalette } from "../../themes";
   import type {
-    KernelPoolTag,
     RuntimeSnapshot,
-    SystemMemoryAccounting,
-    SystemMetricQuality,
-    TrendState,
+    SystemHistoryPoint,
     WorkloadDetail,
   } from "../../types";
   import GroupInspector from "./GroupInspector.svelte";
@@ -34,7 +38,7 @@
   export let selectedWorkloadIconMatched = false;
   export let processReadRate = 0;
   export let processWriteRate = 0;
-  export let processIcons: ResolvedProcessIconCatalog = {};
+  export let selectedSystemTool = false;
   export let copyStatus = "";
   export let activeTheme: ChartPalette;
   export let presentation: PlatformPresentation;
@@ -42,29 +46,30 @@
   export let insightNarrativeGenerated = false;
   export let onCopy: () => void;
   export let detailMode: DetailMode;
-  export let detailTitle: string;
-  export let detailReadout: string;
   export let snapshot: RuntimeSnapshot;
-  export let history: TrendState;
-  export let systemQuality: SystemMetricQuality;
-  export let memoryPercent: number;
-  export let swapPercent: number;
-  export let memoryAccounting: SystemMemoryAccounting | undefined;
-  export let topKernelPoolTags: KernelPoolTag[] = [];
-  export let diskReadRate = 0;
-  export let diskWriteRate = 0;
-  export let networkDownRate = 0;
-  export let networkUpRate = 0;
-  export let diskScaleMax = 1_000_000;
-  export let networkScaleMax = 750_000;
-  export let coreLoads: { index: number; load: number; trend: number[] }[] = [];
-  export let corePeak = 0;
-  export let coreSpread = 0;
-  export let hotCoreCount = 0;
-  export let busyCoreCount = 0;
-  export let coreTone: (load: number) => string;
+  export let points: SystemHistoryPoint[];
+  export let pollIntervalMs: number;
+  export let initialSample: number | null = null;
+  export let onInspectMember: (id: string) => void;
+  export let onBackToGroup: (() => void) | null = null;
+
+  let sequence: number | null = null;
+  $: sequence = initialSample;
+  $: mode = detailMode;
+
+  function changeDetail(open: () => void, keepTime = false) {
+    if (!keepTime) sequence = null;
+    open();
+    pane?.querySelector(".detail-pane-scroll")?.scrollTo(0, 0);
+    if (pane) focusDialogStart(pane);
+  }
 
   let pane: HTMLDialogElement | null = null;
+  $: workload = subject === "process" ? selectedWorkload : null;
+  $: process = workload?.kind === "process" ? workload.process : null;
+  $: identity = process ? processIdentity(process) : null;
+  $: group = workload?.kind === "group" ? workload : null;
+  $: copyFailed = copyStatus !== "" && copyStatus !== "Workload summary copied.";
 
   $: if (pane && !pane.open) {
     pane.showModal();
@@ -111,13 +116,41 @@
   onkeydown={handleKeydown}
   onclick={handleBackdropClick}
 >
-  <header class="detail-pane-heading">
-    <div>
-      <h2>{subject === "process" ? "Workload details" : detailTitle}</h2>
-    </div>
+  <header class="detail-pane-heading" class:process-inspector={workload !== null}
+    aria-label={process ? "Workload inspector" : group ? "Workload group inspector" : undefined}>
+    {#if workload}
+      <div class="inspector-title">
+        <ProcessIcon kind={identity?.icon ?? selectedWorkloadIconKind} child={identity?.isChild}
+          src={selectedWorkloadIconSrc} matched={selectedWorkloadIconMatched} systemTool={selectedSystemTool}/>
+        <div>
+          <h2 class="identity-title-row"><strong title={process?.exe || process?.name || group?.label}>
+            {process ? displayProcessName(process.name) : group?.label}
+          </strong></h2>
+          <small>
+            {#if process}
+              PID {process.pid}{inspectionCurrent && sequence === null ? " · " + processStatusLabel(process.status) : ""}
+              {#if process.access_state !== "full"} · {accessLabel(process.access_state)} access{/if}
+            {:else if group}
+              {processCountText(group.process_count)} · {displayGroupMetricValue(group.threads, group.quality.threads, group.coverage.threads, String)} threads
+            {/if}
+            {#if inspection?.status === "exited"} · {process ? "Exited" : "Inactive"}{/if}
+          </small>
+        </div>
+      </div>
+    {:else}
+      <h2>{subject === "process" ? "Process" : "System details"}</h2>
+    {/if}
     <div class="detail-pane-actions">
       {#if subject === "process"}
-        <button class="system-overview-action" type="button" onclick={onShowSystem}>System detail</button>
+        {#if onBackToGroup}
+          <button title="Back to group" aria-label="Back to group" type="button" onclick={() => onBackToGroup && changeDetail(onBackToGroup)}><ArrowLeft aria-hidden="true" size={19}/></button>
+        {:else}
+          <button title="System details" aria-label="System details" type="button" onclick={() => changeDetail(onShowSystem, true)}><Desktop aria-hidden="true" size={19}/></button>
+        {/if}
+        {#if workload}
+          <button type="button" aria-label={group ? "Copy workload group summary" : "Copy workload summary"}
+            title="Copy summary" onclick={onCopy}><Copy aria-hidden="true" size={18}/></button>
+        {/if}
       {/if}
       <button
         class="detail-pane-close"
@@ -137,67 +170,52 @@
     {/if}
     {#if subject === "process"}
       {#if inspectionError}<p class="detail-freshness" role="alert">{inspectionError}</p>
-      {:else if inspectionLoading}<p class="detail-freshness" role="status">Loading the selected workload…</p>
-      {:else if inspection?.status === "exited"}<p class="detail-freshness" role="status">This process is no longer in the latest sample. Showing its last recorded activity.</p>{/if}
+      {:else if inspection?.status === "released"}<p class="detail-freshness" role="status">History expired. Showing the last reading.</p>{/if}
+      {#if copyStatus}<p class="copy-status" role={copyFailed ? "alert" : "status"}>{copyStatus}</p>{/if}
+      {#if workload && inspection}
+        {#key inspection.stable_id}
+          <InspectionChart
+            source={{ kind: "workload", points: inspection.history }}
+            bind:sequence
+            historyTruncated={inspection.history_truncated && inspection.retained_points === inspection.history.length}
+            current={inspectionCurrent}
+            {activeTheme}
+          />
+        {/key}
+      {/if}
       {#if selectedWorkload?.kind === "process"}
         <ProcessInspector
+          initialSample={sequence}
           detail={selectedWorkload}
           {processReadRate}
           {processWriteRate}
-          {processIcons}
-          {copyStatus}
-          current={inspectionCurrent}
           {presentation}
           {insightNarrative}
           {insightNarrativeGenerated}
-          {onCopy}
           {inspection}
-          {activeTheme}
         />
       {:else if selectedWorkload?.kind === "group"}
         <GroupInspector
+          onInspectMember={(id) => changeDetail(() => onInspectMember(id))}
           detail={selectedWorkload}
-          {copyStatus}
-          current={inspectionCurrent}
-          iconKind={selectedWorkloadIconKind}
-          iconSrc={selectedWorkloadIconSrc}
-          iconMatched={selectedWorkloadIconMatched}
-          {onCopy}
           {inspection}
-          {activeTheme}
+          current={inspectionCurrent}
+          {detailMode}
         />
-      {:else}
-        <div class="empty-panel">
-          <strong>{inspectionLoading ? "Loading workload" : inspection?.status === "evicted" ? "History was released" : "No detail recorded"}</strong>
-          <span>{inspection?.status === "evicted" ? "The bounded history store released this identity to make room for newer samples." : "No retained detail is available for this exact identity."}</span>
+      {:else if !inspectionError}
+        <div class="empty-panel" role="status">
+          {inspectionLoading ? "Loading…" : inspection?.status === "evicted" ? "History expired." : "No recorded details."}
         </div>
       {/if}
     {:else}
-      <SystemDetail
-        {detailMode}
-        {detailReadout}
-        {snapshot}
-        {history}
+      <InspectionChart
+        source={{ kind: "machine", points, interval: pollIntervalMs }}
+        bind:sequence
+        current={telemetryStatus.state === "live"}
         {activeTheme}
-        {presentation}
-        {systemQuality}
-        {memoryPercent}
-        {swapPercent}
-        {memoryAccounting}
-        {topKernelPoolTags}
-        {diskReadRate}
-        {diskWriteRate}
-        {networkDownRate}
-        {networkUpRate}
-        {diskScaleMax}
-        {networkScaleMax}
-        {coreLoads}
-        {corePeak}
-        {coreSpread}
-        {hotCoreCount}
-        {busyCoreCount}
-        {coreTone}
+        onSelect={(metric) => mode = metric === "io" ? "disk" : metric}
       />
+      <SystemDetail detailMode={mode} {snapshot} {points} {sequence} {pollIntervalMs} {activeTheme} {presentation} />
     {/if}
   </div>
 </dialog>

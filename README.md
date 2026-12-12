@@ -8,26 +8,21 @@
   A local resource monitor for Windows, Linux, and Apple Silicon Macs.
 </p>
 
-BatCave shows machine-wide CPU, memory, disk, and network activity alongside the apps and processes using those resources. Select a workload to inspect its recorded history, measurement sources, and missing data.
+[Download BatCave](https://github.com/TheGreenCedar/BatCave/releases/latest) · [Release notes](https://github.com/TheGreenCedar/BatCave/releases) · [How to read the graphs](docs/live-layout.md)
 
-![BatCave Monitor showing machine activity and leading workloads in the native Apple Silicon app](docs/images/batcave-monitor-macos-overview.jpg)
+BatCave lets you go back to a spike in CPU, memory, disk or network activity and see which processes were running at that moment. Recent history stays on your machine for the current session.
 
-<p align="center"><sub>Native Apple Silicon app, captured September 15, 2026. <a href="design-qa.md">Capture details</a>.</sub></p>
+![BatCave History on an Apple Silicon Mac. The four graphs share a timeline. Disk reads peak at 380 MB/s on the right.](docs/images/batcave-history-macos.jpg)
 
-## Find the problem, then inspect it
+## Follow a spike
 
-- Compare machine activity with the workloads reporting the most usage.
-- Rank grouped apps and individual processes by CPU, memory, disk, or network activity.
-- Keep workload order stable while live values update, or refresh the ranking when you choose.
-- Inspect a process or group without losing its history when you change the search or selection.
-- Filter to workloads that need attention or are actively moving data.
-- Check whether a measurement is native, estimated, limited, or unavailable.
+1. Open **History** and click a peak. The four graphs pause together while BatCave keeps collecting readings.
+2. Choose a process from the list below the graphs. Its history opens at the same moment. You can inspect a process that has since quit as long as BatCave still has its readings.
+3. Use the arrow keys to step through readings. Close the details pane and choose **Go live** to catch up.
 
-If the operating system denies a process, a collector is still warming up, or a source cannot support a metric, BatCave says so. It does not turn missing telemetry into zeroes.
+For a quick check, **Overview** shows your machine and up to five leading workloads for the resource you select. **System details** opens all four graphs together. Select a heading to enlarge one graph and see details such as individual CPU cores or disk totals.
 
-![BatCave Monitor inspecting a workload's history for every resource in Explore](docs/images/batcave-monitor-macos-explore.jpg)
-
-<p align="center"><sub>Explore shows the selected workload's history for each resource; select a strip to expand it.</sub></p>
+In **Explore**, search by name, path or process ID. Open an app to inspect its members, or turn off **Group processes** to see individual processes.
 
 ## Per-process network activity
 
@@ -43,11 +38,15 @@ Process-network attribution uses XNU NStat on supported macOS layouts, ETW on Wi
 
 Intel Macs, Windows ARM64, Linux ARM64, musl, and unlisted operating-system profiles are not supported release targets. See [Platform capabilities](docs/platform-capabilities.md) for source coverage, permissions, failure behavior, and verification status.
 
-## Get BatCave
+## Install or update
 
-BatCave is in preview. [GitHub Releases](https://github.com/TheGreenCedar/BatCave/releases) lists published builds. To run from source, use the commands below.
+Choose the Windows setup program, Apple Silicon disk image, or Linux AppImage or Debian package on the [latest release page](https://github.com/TheGreenCedar/BatCave/releases/latest).
 
-You will need Node.js 24 and a current stable Rust toolchain. Linux also needs the native Tauri dependencies installed by `scripts/install-linux-deps.sh`. macOS development requires Apple Silicon, Xcode Command Line Tools, and the `aarch64-apple-darwin` Rust target.
+On Windows, macOS and Linux AppImage, open **Settings → Updates → Check now** to look for a stable update. If you use the Debian package, install the new `.deb` through your package manager. BatCave only checks when you ask.
+
+## Run from source
+
+Use Node.js 24 and the Rust version in [rust-toolchain.toml](rust-toolchain.toml). On macOS, use Apple Silicon with Xcode Command Line Tools.
 
 ### macOS or Linux
 
@@ -72,11 +71,11 @@ cd ..\..
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-dev.ps1
 ```
 
-The Windows installer includes the WebView2 Evergreen runtime for offline installation. Existing public Windows preview artifacts are unsigned. Production signing requires the certificate and public-download checks in [Release channels and verification](docs/releases.md).
+The Windows installer includes WebView2 for offline installation.
 
 ## Build and verify
 
-Run the platform validation workflow from the repository root:
+Run the platform validation workflow from the repository root.
 
 ```bash
 # macOS or Linux
@@ -96,25 +95,22 @@ For layout work with deterministic sample data, use `bash scripts/run-dev.sh --w
 
 BatCave keeps settings, cache, and logs on your machine. It has no analytics, telemetry upload, remote logging, or background update checks. Use **Check now** in Settings to check for a release. Optional local AI models require a separate download action on Windows and Linux.
 
-Local state lives under:
+Local state lives in the following directories.
 
-- Windows: `%LOCALAPPDATA%\BatCaveMonitor`
-- Linux: `$XDG_DATA_HOME/BatCaveMonitor` or `~/.local/share/BatCaveMonitor`
-- macOS: `~/Library/Application Support/BatCaveMonitor`
+- Windows — `%LOCALAPPDATA%\BatCaveMonitor`
+- Linux — `$XDG_DATA_HOME/BatCaveMonitor` or `~/.local/share/BatCaveMonitor`
+- macOS — `~/Library/Application Support/BatCaveMonitor`
 
 See [Current-user state](docs/current-user-state.md) for ownership, retention, permissions, and cleanup behavior.
 
-## Project status
-
-The app builds for all three supported platforms. Testing on the oldest supported hosts, installed-package checks, and release signing remain separate requirements. The [rescue implementation notes](docs/rescue-implementation.md) record current behavior, performance results, and unfinished verification. See [Release channels and verification](docs/releases.md) for release requirements.
-
 ## Documentation
 
-- [App runbook](src/BatCave.App/README.md): development, validation, and troubleshooting
-- [Runtime telemetry](docs/runtime-telemetry.md): collectors, quality states, history, and benchmarks
-- [Platform capabilities](docs/platform-capabilities.md): supported sources, permissions, packages, and architectures
-- [Release channels and verification](docs/releases.md): versioning, signing, publication, and updates
-- [Microsoft Store EXE preparation](docs/store/windows-submission-checklist.md): package checks and submission requirements
+- [App runbook](src/BatCave.App/README.md) — development, validation, and troubleshooting
+- [Live layout and inspection](docs/live-layout.md) covers keyboard controls, zoom and ranking
+- [Runtime telemetry](docs/runtime-telemetry.md) — collectors, quality states, history, and benchmarks
+- [Platform capabilities](docs/platform-capabilities.md) — supported sources, permissions, packages, and architectures
+- [Release channels and verification](docs/releases.md) — versioning, signing, publication, and updates
+- [Microsoft Store EXE preparation](docs/store/windows-submission-checklist.md) — package checks and submission requirements
 
 ## Contributing
 

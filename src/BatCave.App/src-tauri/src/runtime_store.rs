@@ -272,6 +272,27 @@ impl RuntimeState {
             .collect())
     }
 
+    pub fn processes_at_sample(
+        &self,
+        sample_seq: u64,
+    ) -> Result<Vec<crate::workload_history::ProcessAtSample>, String> {
+        let archive = {
+            let published = self
+                .published
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // The archive can advance before the corresponding snapshot is published.
+            if sample_seq > published.snapshot.sample_seq {
+                return Ok(Vec::new());
+            }
+            Arc::clone(&published.workload_archive)
+        };
+        let archive = archive
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        archive.processes_at_sample(sample_seq)
+    }
+
     pub fn workload_inspection(
         &self,
         stable_id: &str,
@@ -857,20 +878,7 @@ fn publish_store(
     store: &mut RuntimeStore,
     published: &Arc<RwLock<PublishedRuntime>>,
 ) -> Arc<RuntimeSnapshot> {
-    let started = Instant::now();
-    store.refresh_snapshot_health();
-    let mut snapshot = store.snapshot.clone();
-    publish_workload_archive(store, &snapshot, published);
-    store.record_publication_latency(started.elapsed());
-    snapshot.health = store.snapshot.health.clone();
-    let snapshot = Arc::new(snapshot);
-    let mut target = published
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    target.snapshot = Arc::clone(&snapshot);
-    target.process_exe_authoritative = store.live_process_snapshot;
-    target.live_exes = Arc::clone(&store.live_exes);
-    snapshot
+    publish_store_measured(store, published, Instant::now()).0
 }
 
 fn publish_store_measured(
@@ -1412,21 +1420,16 @@ impl RuntimeStore {
             && self.live_exes.contains(&exe.to_lowercase())
     }
 
-    fn set_paused(&mut self, paused: bool) -> RuntimeSnapshot {
+    fn set_paused(&mut self, paused: bool) {
         self.settings.paused = paused;
         if paused {
             self.live_process_snapshot = false;
         }
         let _ = self.persist_settings(SettingsWriteIntent::UserMutation);
         self.publish_snapshot_only(None);
-        self.snapshot.clone()
     }
 
-    fn set_query_with_intent(
-        &mut self,
-        query: RuntimeQuery,
-        intent: QueryWriteIntent,
-    ) -> RuntimeSnapshot {
+    fn set_query_with_intent(&mut self, query: RuntimeQuery, intent: QueryWriteIntent) {
         let query = normalize_query(query);
         self.settings.query = query.clone();
         if intent == QueryWriteIntent::UserMutation {
@@ -1434,21 +1437,18 @@ impl RuntimeStore {
             let _ = self.persist_settings(SettingsWriteIntent::UserMutation);
         }
         self.publish_snapshot_only(None);
-        self.snapshot.clone()
     }
 
-    fn set_sample_interval(&mut self, sample_interval_ms: u32) -> RuntimeSnapshot {
+    fn set_sample_interval(&mut self, sample_interval_ms: u32) {
         self.settings.sample_interval_ms = sample_interval_ms.clamp(500, 5_000);
         let _ = self.persist_settings(SettingsWriteIntent::UserMutation);
         self.publish_snapshot_only(None);
-        self.snapshot.clone()
     }
 
-    fn set_ui_preferences(&mut self, preferences: RuntimeUiPreferences) -> RuntimeSnapshot {
+    fn set_ui_preferences(&mut self, preferences: RuntimeUiPreferences) {
         self.settings.ui_preferences = Some(preferences);
         let _ = self.persist_settings(SettingsWriteIntent::UserMutation);
         self.publish_snapshot_only(None);
-        self.snapshot.clone()
     }
 
     fn apply_raw_sample(
@@ -1508,7 +1508,6 @@ impl RuntimeStore {
             .max(0.5);
         let mut system = sample.system;
         let sample_processes = sample.processes;
-        let process_rows_fresh = true;
         self.sync_collector_warnings(active_collector_warnings);
         let disk_source = system
             .quality
@@ -1555,20 +1554,16 @@ impl RuntimeStore {
             }
         }
 
-        let processes = if process_rows_fresh {
-            add_process_rates(
-                sample_processes,
-                &self.previous_processes,
-                elapsed_seconds,
-                previous_process_baseline_live,
-            )
-        } else {
-            hold_process_rates(sample_processes)
-        };
+        let processes = add_process_rates(
+            sample_processes,
+            &self.previous_processes,
+            elapsed_seconds,
+            previous_process_baseline_live,
+        );
         add_process_memory_accounting(&mut system, &processes);
         self.update_ranking_history(&processes);
         self.set_previous_processes_with_context(processes, sample.batcave_workload);
-        self.live_process_snapshot = process_rows_fresh;
+        self.live_process_snapshot = true;
         self.previous_totals = Some(TelemetryTotals::from_system(&system, source_sample_ts_ms));
         self.publication_seq = self.publication_seq.saturating_add(1);
         self.sample_seq = self.sample_seq.saturating_add(1);
@@ -1642,10 +1637,8 @@ impl RuntimeStore {
         publication_started
     }
 
-    // Rows for the active query. The full view is reused when the query selects
-    // it; build_snapshot rewrites the displayed metric cells to their ranking
-    // values on the emitted copy, so the archive-fed rows stay instantaneous.
-    fn current_process_view_rows(&mut self) -> Vec<ProcessViewRow> {
+    // build_snapshot smooths only the emitted copy. The archive keeps instantaneous rows.
+    fn current_process_view_rows(&self) -> Vec<ProcessViewRow> {
         if query_is_full_view(&self.settings.query, self.process_groups.len()) {
             return self.full_view_rows.clone();
         }
@@ -1669,44 +1662,18 @@ impl RuntimeStore {
         );
     }
 
-    // One entry per live generation; missing early samples count as zero so a
-    // first-seen process ranks by value/RANKING_WINDOW_SAMPLES, and generations
-    // absent from this sample are evicted.
+    // Keep one sample window per live process generation. The first two
+    // samples can be displayed before the generation qualifies for ranking.
     fn update_ranking_history(&mut self, processes: &[ProcessSample]) {
         let mut seen = HashSet::with_capacity(processes.len());
         for process in processes {
             let key = (process.pid.clone(), process.start_time_ms);
             seen.insert(key.clone());
-            let ring = self.ranking_history.entry(key).or_default();
-            ring.cpu_percent.push_back(
-                if contributor_quality_is_publishable(cpu_quality(process)) {
-                    process.cpu_percent
-                } else {
-                    0.0
-                },
-            );
-            ring.io_bps
-                .push_back(if contributor_quality_is_publishable(io_quality(process)) {
-                    process_io_rate(process)
-                } else {
-                    0
-                });
-            ring.network_bps.push_back(
-                if contributor_quality_is_publishable(network_quality(process)) {
-                    process_network_rate(process)
-                } else {
-                    0
-                },
-            );
-            while ring.cpu_percent.len() > RANKING_WINDOW_SAMPLES {
-                ring.cpu_percent.pop_front();
+            // A PID without a verified start time identifies only this sample.
+            if process.start_time_ms == 0 {
+                self.ranking_history.remove(&key);
             }
-            while ring.io_bps.len() > RANKING_WINDOW_SAMPLES {
-                ring.io_bps.pop_front();
-            }
-            while ring.network_bps.len() > RANKING_WINDOW_SAMPLES {
-                ring.network_bps.pop_front();
-            }
+            self.ranking_history.entry(key).or_default().push(process);
         }
         self.ranking_history.retain(|key, _| seen.contains(key));
 
@@ -1724,10 +1691,10 @@ impl RuntimeStore {
                 self.attention_members.remove(&key);
                 continue;
             }
-            if attention_enters_ring(process, ring) {
+            let observed = ring.observed_values();
+            if attention_enters(process, observed) {
                 self.attention_members.insert(key);
-            } else if self.attention_members.contains(&key)
-                && !attention_retains_ring(process, ring)
+            } else if self.attention_members.contains(&key) && !attention_retains(process, observed)
             {
                 self.attention_members.remove(&key);
             }
@@ -2500,14 +2467,13 @@ fn build_snapshot(
     all_processes: &[ProcessSample],
     process_groups: &[ProcessAppGroup],
     full_view_rows: &[ProcessViewRow],
-    process_view_rows: Vec<ProcessViewRow>,
+    mut process_view_rows: Vec<ProcessViewRow>,
     processes: Vec<ProcessSample>,
     warnings: Vec<RuntimeWarning>,
 ) -> RuntimeSnapshot {
-    // Emitted rows display the values they are sorted by; the archive-facing
-    // full_view_rows stay instantaneous.
-    let mut process_view_rows = process_view_rows;
-    apply_display_values(&mut process_view_rows, &display_by_workload(process_groups));
+    // The table and overview share display values. Rank the overview before smoothing.
+    let values = values_by_workload(process_groups);
+    apply_display_values(&mut process_view_rows, &values);
     let mut snapshot = RuntimeSnapshot {
         event_kind: "runtime_snapshot".to_string(),
         publication_seq,
@@ -2526,9 +2492,8 @@ fn build_snapshot(
         processes,
         process_view_rows,
         overview_rows: {
-            let mut rows =
-                shape_overview_rows(full_view_rows, &ranking_by_workload(process_groups));
-            apply_display_values(&mut rows, &display_by_workload(process_groups));
+            let mut rows = shape_overview_rows(full_view_rows, &values);
+            apply_display_values(&mut rows, &values);
             rows
         },
         total_process_count: all_processes.len(),
@@ -2541,13 +2506,15 @@ fn build_snapshot(
 // Operates on the already-shaped full view; rows are cloned only when selected.
 fn shape_overview_rows(
     rows: &[ProcessViewRow],
-    ranking: &HashMap<String, ProcessRankingValues>,
+    values: &HashMap<String, WorkloadValues>,
 ) -> Vec<ProcessViewRow> {
     let mut selected_keys = HashSet::new();
-    let row_key = |row: &ProcessViewRow| match row {
-        ProcessViewRow::Group { detail, .. } => detail.group_key.clone(),
-        ProcessViewRow::Process { group_key, .. } => group_key.clone(),
-    };
+    fn row_key(row: &ProcessViewRow) -> &str {
+        match row {
+            ProcessViewRow::Group { detail, .. } => &detail.group_key,
+            ProcessViewRow::Process { group_key, .. } => group_key,
+        }
+    }
     for column in [
         SortColumn::CpuPct,
         SortColumn::MemoryBytes,
@@ -2599,35 +2566,38 @@ fn shape_overview_rows(
                     )
                 })
             })
+            .map(|row| {
+                let (cpu, memory, io, network) = match row {
+                    ProcessViewRow::Group { detail, .. } => (
+                        detail.cpu_percent,
+                        detail.memory_bytes,
+                        detail.io_bps,
+                        detail.network_bps,
+                    ),
+                    ProcessViewRow::Process { detail, .. } => (
+                        detail.process.cpu_percent,
+                        detail.process.memory_bytes,
+                        detail.io_bps,
+                        detail.network_bps,
+                    ),
+                };
+                let ranking = values.get(row_workload_id(row)).map(|v| v.ranking);
+                let value = match column {
+                    SortColumn::CpuPct => ranking.map_or(cpu, |v| v.cpu_percent),
+                    SortColumn::MemoryBytes => memory as f64,
+                    SortColumn::IoBps => ranking.map_or(io, |v| v.io_bps) as f64,
+                    _ => ranking.map_or(network, |v| v.network_bps) as f64,
+                };
+                (row_key(row), value)
+            })
             .collect::<Vec<_>>();
-        let value = |row: &ProcessViewRow| {
-            let smoothed = ranking.get(&row_workload_id(row));
-            match row {
-                ProcessViewRow::Group { detail, .. } => match column {
-                    SortColumn::CpuPct => smoothed.map_or(detail.cpu_percent, |v| v.cpu_percent),
-                    SortColumn::MemoryBytes => detail.memory_bytes as f64,
-                    SortColumn::IoBps => smoothed.map_or(detail.io_bps as f64, |v| v.io_bps as f64),
-                    _ => smoothed.map_or(detail.network_bps as f64, |v| v.network_bps as f64),
-                },
-                ProcessViewRow::Process { detail, .. } => match column {
-                    SortColumn::CpuPct => {
-                        smoothed.map_or(detail.process.cpu_percent, |v| v.cpu_percent)
-                    }
-                    SortColumn::MemoryBytes => detail.process.memory_bytes as f64,
-                    SortColumn::IoBps => smoothed.map_or(detail.io_bps as f64, |v| v.io_bps as f64),
-                    _ => smoothed.map_or(detail.network_bps as f64, |v| v.network_bps as f64),
-                },
-            }
-        };
-        ranked.sort_by(|left, right| {
-            value(right)
-                .total_cmp(&value(left))
-                .then_with(|| row_key(left).cmp(&row_key(right)))
+        ranked.sort_by(|(left_key, left), (right_key, right)| {
+            right.total_cmp(left).then_with(|| left_key.cmp(right_key))
         });
-        selected_keys.extend(ranked.into_iter().take(5).map(row_key));
+        selected_keys.extend(ranked.into_iter().take(5).map(|(key, _)| key));
     }
     rows.iter()
-        .filter(|row| selected_keys.contains(&row_key(row)))
+        .filter(|row| selected_keys.contains(row_key(row)))
         .cloned()
         .collect()
 }
@@ -2958,10 +2928,10 @@ fn derive_iokit_disk_rates(
     }
 }
 
-fn row_workload_id(row: &ProcessViewRow) -> String {
+fn row_workload_id(row: &ProcessViewRow) -> &str {
     match row {
-        ProcessViewRow::Group { detail, .. } => detail.workload_id.clone(),
-        ProcessViewRow::Process { detail, .. } => detail.workload_id.clone(),
+        ProcessViewRow::Group { detail, .. } => &detail.workload_id,
+        ProcessViewRow::Process { detail, .. } => &detail.workload_id,
     }
 }
 
@@ -2978,17 +2948,6 @@ fn shape_rows_with_history(
     attention: &HashSet<(String, u64)>,
     query: &RuntimeQuery,
 ) -> Vec<ProcessSample> {
-    let mut rows = rank_processes(processes, history, attention, query);
-    rows.truncate(query.limit.max(1));
-    rows
-}
-
-fn rank_processes(
-    processes: &[ProcessSample],
-    history: &RankingHistory,
-    attention: &HashSet<(String, u64)>,
-    query: &RuntimeQuery,
-) -> Vec<ProcessSample> {
     let needle = query.filter_text.trim().to_lowercase();
     let mut rows = processes
         .iter()
@@ -2999,19 +2958,16 @@ fn rank_processes(
                 || process.exe.to_lowercase().contains(&needle)
         })
         .filter(|process| matches_focus_mode(process, query.focus_mode, attention))
-        .cloned()
+        .map(|process| (process, workload_values_for(history, process).ranking))
         .collect::<Vec<_>>();
 
-    rows.sort_by(|left, right| {
-        compare_process(
-            left,
-            &ranking_values_for(history, left),
-            right,
-            &ranking_values_for(history, right),
-            query,
-        )
+    rows.sort_by(|(left, left_rank), (right, right_rank)| {
+        compare_process(left, left_rank, right, right_rank, query)
     });
-    rows
+    rows.into_iter()
+        .take(query.limit.max(1))
+        .map(|(process, _)| process.clone())
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -3032,66 +2988,94 @@ const RANKING_MIN_SAMPLES: usize = 3;
 struct ProcessRankingValues {
     cpu_percent: f64,
     io_bps: u64,
+    io_read_bps: u64,
     network_bps: u64,
+    network_received_bps: u64,
     established: bool,
 }
 
-#[derive(Debug, Default)]
-struct RankingRing {
-    cpu_percent: VecDeque<f64>,
-    io_bps: VecDeque<u64>,
-    network_bps: VecDeque<u64>,
+impl ProcessRankingValues {
+    fn instantaneous(process: &ProcessSample) -> Self {
+        Self {
+            cpu_percent: process.cpu_percent,
+            io_bps: process_io_rate(process),
+            network_bps: process_network_rate(process),
+            io_read_bps: process.io_read_bps,
+            network_received_bps: process.network_received_bps.unwrap_or_default(),
+            established: true,
+        }
+    }
+
+    fn add_member(&mut self, member: Self) {
+        self.cpu_percent += member.cpu_percent;
+        self.io_bps = self.io_bps.saturating_add(member.io_bps);
+        self.network_bps = self.network_bps.saturating_add(member.network_bps);
+        self.io_read_bps = self.io_read_bps.saturating_add(member.io_read_bps);
+        self.network_received_bps = self
+            .network_received_bps
+            .saturating_add(member.network_received_bps);
+        self.established |= member.established;
+    }
 }
 
+#[derive(Debug, Default, Clone, Copy)]
+struct RankingSample {
+    cpu_percent: Option<f64>,
+    io: Option<(u64, u64)>,
+    network: Option<(u64, u64)>,
+}
+
+// Average the total and its first direction over the same readings. The
+// remainder gives the second direction without per-direction rounding drift.
+fn average_rates(rates: impl Iterator<Item = (u64, u64)>) -> (u64, u64) {
+    let (mut total, mut first, mut count) = (0_u128, 0_u128, 0_u128);
+    for (a, b) in rates {
+        total += u128::from(a.saturating_add(b));
+        first += u128::from(a);
+        count += 1;
+    }
+    if count == 0 {
+        return (0, 0);
+    }
+    ((total / count) as u64, (first / count) as u64)
+}
+
+#[derive(Debug, Default)]
+struct RankingRing(VecDeque<RankingSample>);
+
 impl RankingRing {
+    fn push(&mut self, process: &ProcessSample) {
+        if self.0.len() == RANKING_WINDOW_SAMPLES {
+            self.0.pop_front();
+        }
+        self.0.push_back(RankingSample {
+            cpu_percent: group_metric_available(process, GroupMetric::Cpu)
+                .then_some(process.cpu_percent),
+            io: group_metric_available(process, GroupMetric::Io)
+                .then_some((process.io_read_bps, process.io_write_bps)),
+            network: group_metric_available(process, GroupMetric::Network).then_some((
+                process.network_received_bps.unwrap_or_default(),
+                process.network_transmitted_bps.unwrap_or_default(),
+            )),
+        });
+    }
+
     fn is_established(&self) -> bool {
-        self.cpu_percent.len() >= RANKING_MIN_SAMPLES
+        self.0.len() >= RANKING_MIN_SAMPLES
     }
 
-    fn cpu_average(&self) -> f64 {
-        let len = self.cpu_percent.len();
-        if len == 0 {
-            0.0
-        } else {
-            self.cpu_percent.iter().sum::<f64>() / len as f64
-        }
-    }
-
-    fn io_average(&self) -> u64 {
-        let len = self.io_bps.len();
-        if len == 0 {
-            0
-        } else {
-            self.io_bps.iter().sum::<u64>() / len as u64
-        }
-    }
-
-    fn network_average(&self) -> u64 {
-        let len = self.network_bps.len();
-        if len == 0 {
-            0
-        } else {
-            self.network_bps.iter().sum::<u64>() / len as u64
-        }
-    }
-
-    /// Full-window average: earlier missing samples count as zero.
-    fn window_values(&self) -> ProcessRankingValues {
-        ProcessRankingValues {
-            cpu_percent: self.cpu_percent.iter().sum::<f64>() / RANKING_WINDOW_SAMPLES as f64,
-            io_bps: self.io_bps.iter().sum::<u64>() / RANKING_WINDOW_SAMPLES as u64,
-            network_bps: self.network_bps.iter().sum::<u64>() / RANKING_WINDOW_SAMPLES as u64,
-            established: self.is_established(),
-        }
-    }
-
-    /// Mean over the samples retained so far; used to display young
-    /// generations so they do not show a fake zero before joining the ranking.
     fn observed_values(&self) -> ProcessRankingValues {
+        let cpu = self.0.iter().filter_map(|s| s.cpu_percent);
+        let count = cpu.clone().count();
+        let (io_bps, io_read_bps) = average_rates(self.0.iter().filter_map(|s| s.io));
+        let (network_bps, network_received_bps) =
+            average_rates(self.0.iter().filter_map(|s| s.network));
         ProcessRankingValues {
-            cpu_percent: self.cpu_average(),
-            io_bps: self.io_average(),
-            network_bps: self.network_average(),
+            cpu_percent: cpu.sum::<f64>() / count.max(1) as f64,
+            io_bps,
+            io_read_bps,
+            network_bps,
+            network_received_bps,
             established: self.is_established(),
         }
     }
@@ -3099,112 +3083,81 @@ impl RankingRing {
 
 type RankingHistory = HashMap<(String, u64), RankingRing>;
 
-fn ranking_values_for(history: &RankingHistory, process: &ProcessSample) -> ProcessRankingValues {
-    let Some(ring) = history.get(&(process.pid.clone(), process.start_time_ms)) else {
-        return ProcessRankingValues {
-            cpu_percent: process.cpu_percent,
-            io_bps: process_io_rate(process),
-            network_bps: process_network_rate(process),
-            established: true,
-        };
-    };
-    if !ring.is_established() {
-        return ProcessRankingValues::default();
-    }
-    ring.window_values()
+#[derive(Debug, Clone, Copy)]
+struct WorkloadValues {
+    ranking: ProcessRankingValues,
+    display: ProcessRankingValues,
 }
 
-/// The value the UI shows for a row: the ranking value for established
-/// generations, the available-sample mean for young ones, and the instantaneous
-/// value when no ring exists (warm-cache restore, history-less paths).
-fn display_values_for(history: &RankingHistory, process: &ProcessSample) -> ProcessRankingValues {
-    match history.get(&(process.pid.clone(), process.start_time_ms)) {
-        Some(ring) if !ring.is_established() => ring.observed_values(),
-        _ => ranking_values_for(history, process),
+fn workload_values_for(history: &RankingHistory, process: &ProcessSample) -> WorkloadValues {
+    let display = history
+        .get(&(process.pid.clone(), process.start_time_ms))
+        .map(RankingRing::observed_values)
+        .unwrap_or_else(|| ProcessRankingValues::instantaneous(process));
+    WorkloadValues {
+        ranking: if display.established {
+            display
+        } else {
+            ProcessRankingValues::default()
+        },
+        display,
     }
 }
 
-fn ranking_by_workload(groups: &[ProcessAppGroup]) -> HashMap<String, ProcessRankingValues> {
-    let mut ranking = HashMap::new();
+fn values_by_workload(groups: &[ProcessAppGroup]) -> HashMap<String, WorkloadValues> {
+    let mut values = HashMap::new();
     for group in groups {
-        ranking.insert(group_workload_id(&group.key), group.ranking);
-        for (index, process) in group.processes.iter().enumerate() {
-            ranking.insert(process_workload_id(process), group.member_ranking[index]);
+        values.insert(
+            group_workload_id(&group.key),
+            WorkloadValues {
+                ranking: group.ranking,
+                display: group.display,
+            },
+        );
+        for (process, member) in group.processes.iter().zip(&group.member_values) {
+            values.insert(process_workload_id(process), *member);
         }
     }
-    ranking
+    values
 }
 
-fn display_by_workload(groups: &[ProcessAppGroup]) -> HashMap<String, ProcessRankingValues> {
-    let mut display = HashMap::new();
-    for group in groups {
-        display.insert(group_workload_id(&group.key), group.display);
-        for (index, process) in group.processes.iter().enumerate() {
-            display.insert(process_workload_id(process), group.member_display[index]);
-        }
-    }
-    display
-}
-
-/// Rewrites the metric cells on emitted rows to the values the rows are sorted
-/// by, so the table shows exactly what it is ordered on. Memory, quality and
-/// coverage stay untouched; `full_view_rows` is never passed here — it feeds
-/// the history archive and stays instantaneous.
+/// Smooth only emitted copies. Young processes show the mean of available
+/// samples while they wait to enter the ranking. The archive keeps raw values.
 ///
-/// The wire protocol carries only the read/write and receive/transmit rates
-/// for process rows — the frontend derives the totals by summing them — so the
-/// splits are scaled proportionally to keep their sum equal to the smoothed
-/// total while preserving each side's share.
-fn apply_display_values(
-    rows: &mut [ProcessViewRow],
-    display: &HashMap<String, ProcessRankingValues>,
-) {
+/// The frontend sums the directional rates, including when the latest
+/// sample is idle. Use the same window for the split and the total.
+fn apply_display_values(rows: &mut [ProcessViewRow], values: &HashMap<String, WorkloadValues>) {
     for row in rows {
+        let Some(values) = values.get(row_workload_id(row)).map(|v| v.display) else {
+            continue;
+        };
         match row {
             ProcessViewRow::Process { detail, .. } => {
-                if let Some(values) = display.get(&detail.workload_id) {
-                    detail.process.cpu_percent = round1(values.cpu_percent);
-                    detail.io_bps = values.io_bps;
-                    detail.network_bps = values.network_bps;
-                    scale_rate_pair(
-                        &mut detail.process.io_read_bps,
-                        &mut detail.process.io_write_bps,
-                        values.io_bps,
-                    );
-                    match (
-                        &mut detail.process.network_received_bps,
-                        &mut detail.process.network_transmitted_bps,
-                    ) {
-                        (Some(received), Some(transmitted)) => {
-                            scale_rate_pair(received, transmitted, values.network_bps)
-                        }
-                        (Some(received), None) => *received = values.network_bps,
-                        (None, Some(transmitted)) => *transmitted = values.network_bps,
-                        (None, None) => {}
+                detail.process.cpu_percent = round1(values.cpu_percent);
+                detail.io_bps = values.io_bps;
+                detail.network_bps = values.network_bps;
+                detail.process.io_read_bps = values.io_read_bps;
+                detail.process.io_write_bps = values.io_bps - values.io_read_bps;
+                match (
+                    &mut detail.process.network_received_bps,
+                    &mut detail.process.network_transmitted_bps,
+                ) {
+                    (Some(received), Some(transmitted)) => {
+                        *received = values.network_received_bps;
+                        *transmitted = values.network_bps - values.network_received_bps;
                     }
+                    (Some(received), None) => *received = values.network_bps,
+                    (None, Some(transmitted)) => *transmitted = values.network_bps,
+                    (None, None) => {}
                 }
             }
             ProcessViewRow::Group { detail, .. } => {
-                if let Some(values) = display.get(&detail.workload_id) {
-                    detail.cpu_percent = round1(values.cpu_percent);
-                    detail.io_bps = values.io_bps;
-                    detail.network_bps = values.network_bps;
-                }
+                detail.cpu_percent = round1(values.cpu_percent);
+                detail.io_bps = values.io_bps;
+                detail.network_bps = values.network_bps;
             }
         }
     }
-}
-
-/// Rescales a rate pair so its sum equals `total`, preserving the existing
-/// share of each side. A zero pair stays zero (there is no direction to infer).
-fn scale_rate_pair(first: &mut u64, second: &mut u64, total: u64) {
-    let current = first.saturating_add(*second);
-    if current == 0 {
-        return;
-    }
-    let scaled_first = (total as f64 * (*first as f64 / current as f64)).round() as u64;
-    *first = scaled_first.min(total);
-    *second = total - *first;
 }
 
 #[derive(Debug, Clone)]
@@ -3220,13 +3173,10 @@ struct ProcessAppGroup {
     io_bps: u64,
     network_bps: u64,
     threads: u64,
-    // Sum of member smoothed values; parallel to `processes` for member ordering.
     ranking: ProcessRankingValues,
-    member_ranking: Vec<ProcessRankingValues>,
-    // What the emitted rows display: member sums of the values the rows are
-    // sorted by (available-sample means for young generations).
     display: ProcessRankingValues,
-    member_display: Vec<ProcessRankingValues>,
+    // Same order as `processes`, independent of the active query.
+    member_values: Vec<WorkloadValues>,
 }
 
 #[cfg(test)]
@@ -3278,7 +3228,7 @@ fn shape_process_view_with_history(
     let groups = build_process_groups(processes, history);
     let mut rows = emit_process_view(&groups, query, &attention_candidates(processes, history));
     // Mirrors the build_snapshot post-pass so the reference equals emitted output.
-    apply_display_values(&mut rows, &display_by_workload(&groups));
+    apply_display_values(&mut rows, &values_by_workload(&groups));
     rows
 }
 
@@ -3341,60 +3291,44 @@ fn build_process_groups_with_context(
                 network_bps: 0,
                 threads: 0,
                 ranking: ProcessRankingValues::default(),
-                member_ranking: Vec::new(),
                 display: ProcessRankingValues::default(),
-                member_display: Vec::new(),
+                member_values: Vec::new(),
             });
             index
         };
 
         let group = &mut groups[index];
+        let mut member = workload_values_for(history, process);
+        group.ranking.add_member(member.ranking);
+        // Only observed metrics contribute to instantaneous totals and displayed values.
         if group_metric_has_observed_value(process, GroupMetric::Cpu) {
             group.cpu_percent += process.cpu_percent;
+        } else {
+            member.display.cpu_percent = 0.0;
         }
         if group_metric_has_observed_value(process, GroupMetric::Memory) {
             group.memory_bytes = group.memory_bytes.saturating_add(process.memory_bytes);
         }
         if group_metric_has_observed_value(process, GroupMetric::Io) {
             group.io_bps = group.io_bps.saturating_add(process_io_rate(process));
+        } else {
+            member.display.io_bps = 0;
+            member.display.io_read_bps = 0;
         }
         if group_metric_has_observed_value(process, GroupMetric::Network) {
             group.network_bps = group
                 .network_bps
                 .saturating_add(process_network_rate(process));
+        } else {
+            member.display.network_bps = 0;
+            member.display.network_received_bps = 0;
         }
         if group_metric_has_observed_value(process, GroupMetric::Threads) {
             group.threads = group.threads.saturating_add(process.threads as u64);
         }
-        let member_ranking = ranking_values_for(history, process);
-        group.ranking.cpu_percent += member_ranking.cpu_percent;
-        group.ranking.io_bps = group.ranking.io_bps.saturating_add(member_ranking.io_bps);
-        group.ranking.network_bps = group
-            .ranking
-            .network_bps
-            .saturating_add(member_ranking.network_bps);
-        group.ranking.established |= member_ranking.established;
-        group.member_ranking.push(member_ranking);
-        // Member display contributions use the same observed-value gate as the
-        // aggregate sums, so a group row always equals the sum of what its
-        // members contribute (unpublishable metrics contribute zero).
-        let mut member_display = display_values_for(history, process);
-        if !group_metric_has_observed_value(process, GroupMetric::Cpu) {
-            member_display.cpu_percent = 0.0;
-        }
-        if !group_metric_has_observed_value(process, GroupMetric::Io) {
-            member_display.io_bps = 0;
-        }
-        if !group_metric_has_observed_value(process, GroupMetric::Network) {
-            member_display.network_bps = 0;
-        }
-        group.display.cpu_percent += member_display.cpu_percent;
-        group.display.io_bps = group.display.io_bps.saturating_add(member_display.io_bps);
-        group.display.network_bps = group
-            .display
-            .network_bps
-            .saturating_add(member_display.network_bps);
-        group.member_display.push(member_display);
+        member.display.cpu_percent = round1(member.display.cpu_percent);
+        group.display.add_member(member.display);
+        group.member_values.push(member);
         group.processes.push(process.clone());
     }
 
@@ -3458,9 +3392,9 @@ fn emit_process_view(
         member_order.sort_by(|left, right| {
             compare_process(
                 &group.processes[*left],
-                &group.member_ranking[*left],
+                &group.member_values[*left].ranking,
                 &group.processes[*right],
-                &group.member_ranking[*right],
+                &group.member_values[*right].ranking,
                 query,
             )
         });
@@ -3844,21 +3778,21 @@ fn matches_focus_mode(
 // Enter rule for "Busy now": an established generation qualifies when any
 // smoothed cpu/io/network value reaches its threshold, or instantaneous memory
 // does. Limited access is not activity; quality communicates it separately.
-fn attention_enters_ring(process: &ProcessSample, ring: &RankingRing) -> bool {
-    ring.is_established()
+fn attention_enters(process: &ProcessSample, observed: ProcessRankingValues) -> bool {
+    observed.established
         && (process.memory_bytes >= ATTENTION_MEMORY_BYTES
-            || ring.cpu_average() >= ATTENTION_CPU_PERCENT
-            || ring.io_average() >= ATTENTION_IO_BPS
-            || ring.network_average() >= ATTENTION_NETWORK_BPS)
+            || observed.cpu_percent >= ATTENTION_CPU_PERCENT
+            || observed.io_bps >= ATTENTION_IO_BPS
+            || observed.network_bps >= ATTENTION_NETWORK_BPS)
 }
 
 // Leave floor: a member stays while any metric is at or above 0.7x its
 // threshold.
-fn attention_retains_ring(process: &ProcessSample, ring: &RankingRing) -> bool {
+fn attention_retains(process: &ProcessSample, observed: ProcessRankingValues) -> bool {
     process.memory_bytes >= ATTENTION_MEMORY_LEAVE_BYTES
-        || ring.cpu_average() >= ATTENTION_CPU_LEAVE_PERCENT
-        || ring.io_average() >= ATTENTION_IO_LEAVE_BPS
-        || ring.network_average() >= ATTENTION_NETWORK_LEAVE_BPS
+        || observed.cpu_percent >= ATTENTION_CPU_LEAVE_PERCENT
+        || observed.io_bps >= ATTENTION_IO_LEAVE_BPS
+        || observed.network_bps >= ATTENTION_NETWORK_LEAVE_BPS
 }
 
 // Enter-rule candidate set for paths that have no store state (startup warm
@@ -3871,17 +3805,11 @@ fn attention_candidates(
     processes
         .iter()
         .filter(|process| {
-            match history.get(&(process.pid.clone(), process.start_time_ms)) {
-                Some(ring) => attention_enters_ring(process, ring),
-                // Ring-miss paths keep the instantaneous fallback, matching
-                // ranking_values_for (warm-cache restore, history-less tests).
-                None => {
-                    process.memory_bytes >= ATTENTION_MEMORY_BYTES
-                        || process.cpu_percent >= ATTENTION_CPU_PERCENT
-                        || process_io_rate(process) >= ATTENTION_IO_BPS
-                        || process_network_rate(process) >= ATTENTION_NETWORK_BPS
-                }
-            }
+            let observed = history
+                .get(&(process.pid.clone(), process.start_time_ms))
+                .map(RankingRing::observed_values)
+                .unwrap_or_else(|| ProcessRankingValues::instantaneous(process));
+            attention_enters(process, observed)
         })
         .map(|process| (process.pid.clone(), process.start_time_ms))
         .collect()
@@ -4621,8 +4549,8 @@ fn process_attention_score(process: &ProcessSample, ranking: &ProcessRankingValu
 }
 
 fn group_attention_score(group: &ProcessAppGroup) -> f64 {
-    if let ([process], [ranking]) = (group.processes.as_slice(), group.member_ranking.as_slice()) {
-        return process_attention_score(process, ranking);
+    if let ([process], [member]) = (group.processes.as_slice(), group.member_values.as_slice()) {
+        return process_attention_score(process, &member.ranking);
     }
 
     let mut score = group.ranking.cpu_percent * 3.0;
@@ -4902,6 +4830,36 @@ mod tests {
             .expect("engine starts"),
             base_dir,
         )
+    }
+
+    #[test]
+    fn processes_at_sample_uses_unfiltered_history_without_collecting_again() {
+        let (collector, count) = FakeCollector::new([FakeOutcome::Sample, FakeOutcome::Sample]);
+        let (state, base_dir) = state_with_collector("processes-at-sample", collector, false);
+        state
+            .set_query_runtime_only(RuntimeQuery {
+                filter_text: "no-match".into(),
+                ..RuntimeQuery::default()
+            })
+            .unwrap();
+        let first = state.refresh_now().unwrap();
+        let second = state.refresh_now().unwrap();
+        assert!(second.process_view_rows.is_empty());
+        let rows = state.processes_at_sample(first.sample_seq).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].pid, "10");
+        assert_eq!(rows[0].cpu, Some(1.0));
+        assert_eq!(
+            state.processes_at_sample(second.sample_seq).unwrap()[0].cpu,
+            Some(2.0)
+        );
+        assert!(state
+            .processes_at_sample(second.sample_seq + 1)
+            .unwrap()
+            .is_empty());
+        assert_eq!(count.load(TestOrdering::SeqCst), 2);
+        state.shutdown().unwrap();
+        let _ = fs::remove_dir_all(base_dir);
     }
 
     #[test]
@@ -5690,6 +5648,7 @@ mod tests {
             &[
                 sample("10", "Alpha", 1.0),
                 sample("20", "Code", 3.0),
+                sample("15", "Code", 4.0),
                 sample("30", "Codex", 2.0),
             ],
             &RuntimeQuery {
@@ -5703,6 +5662,7 @@ mod tests {
 
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].name, "Code");
+        assert_eq!(rows[0].pid, "20", "ties preserve input order at the limit");
     }
 
     #[test]
@@ -7805,6 +7765,16 @@ mod tests {
         assert!(store.attention_members.is_empty());
     }
 
+    fn cpu_ring(cpu_percent: f64, samples: usize) -> RankingRing {
+        RankingRing(VecDeque::from(vec![
+            RankingSample {
+                cpu_percent: Some(cpu_percent),
+                ..RankingSample::default()
+            };
+            samples
+        ]))
+    }
+
     fn emitted_cpu(rows: &[ProcessViewRow]) -> Option<f64> {
         rows.iter().find_map(|row| match row {
             ProcessViewRow::Process { detail, .. } => Some(detail.process.cpu_percent),
@@ -7819,12 +7789,45 @@ mod tests {
             feed_processes(&mut store, vec![sample("10", "Code", cpu)], 0);
         }
 
-        // Established ring [10, 20, 30]: the window average is 60/5 = 12 while
-        // the latest sample is 30; the emitted row shows what it is sorted by.
-        assert_eq!(emitted_cpu(&store.snapshot.process_view_rows), Some(12.0));
-        assert_eq!(emitted_cpu(&store.snapshot.overview_rows), Some(12.0));
+        // Average the three observations, even before the five-sample window fills.
+        assert_eq!(emitted_cpu(&store.snapshot.process_view_rows), Some(20.0));
+        assert_eq!(emitted_cpu(&store.snapshot.overview_rows), Some(20.0));
         // full_view_rows feeds the history archive and stays instantaneous.
         assert_eq!(emitted_cpu(&store.full_view_rows), Some(30.0));
+    }
+
+    #[test]
+    fn missing_readings_skip_only_the_affected_metric_and_real_zeros_count() {
+        let mut store = RuntimeStore::new();
+        let mut worker = sample("10", "Worker", 100.0);
+        worker.io_read_bps = 300;
+        worker.network_transmitted_bps = Some(600);
+        for tick in 0..4 {
+            let mut row = worker.clone();
+            let quality = row.quality.as_mut().unwrap();
+            match tick {
+                0 => quality.io.as_mut().unwrap().quality = MetricQuality::Held,
+                1 => quality.cpu.as_mut().unwrap().quality = MetricQuality::Unavailable,
+                2 => row.network_transmitted_bps = None,
+                _ => {
+                    row.cpu_percent = 0.0;
+                    row.io_read_bps = 0;
+                    row.network_transmitted_bps = Some(0);
+                }
+            }
+            store.update_ranking_history(&[row.clone()]);
+            store.set_previous_processes(vec![row]);
+        }
+        store.publish_snapshot_only(None);
+        let ProcessViewRow::Process { detail, .. } = &store.snapshot.process_view_rows[0] else {
+            panic!("expected worker")
+        };
+        assert_eq!(detail.process.cpu_percent, 66.7);
+        assert_eq!(detail.io_bps, 200);
+        assert_eq!(detail.process.io_read_bps, 200);
+        assert_eq!(detail.network_bps, 400);
+        assert_eq!(detail.process.network_transmitted_bps, Some(400));
+        assert_eq!(emitted_cpu(&store.full_view_rows), Some(0.0));
     }
 
     #[test]
@@ -7847,23 +7850,23 @@ mod tests {
         child.parent_pid = Some(parent.pid.clone());
         child.start_time_ms = parent.start_time_ms + 1_000;
 
-        let ring = |cpu: f64| RankingRing {
-            cpu_percent: VecDeque::from(vec![cpu; RANKING_MIN_SAMPLES]),
-            io_bps: VecDeque::from(vec![0; RANKING_MIN_SAMPLES]),
-            network_bps: VecDeque::from(vec![0; RANKING_MIN_SAMPLES]),
-        };
         let mut history = RankingHistory::new();
-        history.insert((parent.pid.clone(), parent.start_time_ms), ring(10.0));
-        history.insert((child.pid.clone(), child.start_time_ms), ring(20.0));
+        history.insert(
+            (parent.pid.clone(), parent.start_time_ms),
+            cpu_ring(10.04, RANKING_MIN_SAMPLES),
+        );
+        history.insert(
+            (child.pid.clone(), child.start_time_ms),
+            cpu_ring(20.04, RANKING_MIN_SAMPLES),
+        );
 
         let rows =
             shape_process_view_with_history(&[parent, child], &history, &RuntimeQuery::default());
         let ProcessViewRow::Group { detail, .. } = &rows[0] else {
             panic!("expected aggregate group row");
         };
-        // Window averages 10*3/5 = 6 and 20*3/5 = 12; the group shows their
-        // sum, not the instantaneous 30 + 60.
-        assert_eq!(detail.cpu_percent, 18.0);
+        // Add the visible member values (10.0 + 20.0), not 30.08 rounded to 30.1.
+        assert_eq!(detail.cpu_percent, 30.0);
         let member_cpus = rows[1..]
             .iter()
             .filter_map(|row| match row {
@@ -7871,7 +7874,7 @@ mod tests {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        assert_eq!(member_cpus, [12.0, 6.0]);
+        assert_eq!(member_cpus, [20.0, 10.0]);
     }
 
     #[test]
@@ -8369,15 +8372,10 @@ mod tests {
             limit: usize::MAX,
             ..RuntimeQuery::default()
         };
-        let ring = |cpu: f64, samples: usize| RankingRing {
-            cpu_percent: VecDeque::from(vec![cpu; samples]),
-            io_bps: VecDeque::from(vec![0; samples]),
-            network_bps: VecDeque::from(vec![0; samples]),
-        };
         let seed_ring = |history: &mut RankingHistory, process: &ProcessSample, cpu: f64| {
             history.insert(
                 (process.pid.clone(), process.start_time_ms),
-                ring(cpu, RANKING_MIN_SAMPLES),
+                cpu_ring(cpu, RANKING_MIN_SAMPLES),
             );
         };
         let names = |rows: &[ProcessViewRow]| {
@@ -8405,18 +8403,12 @@ mod tests {
 
         // Order follows the smoothed values strictly: a gain that stays below
         // the row above keeps its position, and overtaking reorders at once.
-        history
-            .get_mut(&(beta.pid.clone(), beta.start_time_ms))
-            .unwrap()
-            .cpu_percent = VecDeque::from(vec![8.6; RANKING_MIN_SAMPLES]);
+        seed_ring(&mut history, &beta, 8.6);
         let groups = build_process_groups(&processes, &history);
         let rows = emit_process_view(&groups, &query(), &attention);
         assert_eq!(names(&rows), ["Alpha", "Beta", "Gamma"]);
 
-        history
-            .get_mut(&(beta.pid.clone(), beta.start_time_ms))
-            .unwrap()
-            .cpu_percent = VecDeque::from(vec![12.5; RANKING_MIN_SAMPLES]);
+        seed_ring(&mut history, &beta, 12.5);
         let groups = build_process_groups(&processes, &history);
         let attention = attention_candidates(&processes, &history);
         let rows = emit_process_view(&groups, &query(), &attention);
@@ -8429,11 +8421,6 @@ mod tests {
             sort_column: SortColumn::CpuPct,
             limit: usize::MAX,
             ..RuntimeQuery::default()
-        };
-        let ring = |cpu: f64, samples: usize| RankingRing {
-            cpu_percent: VecDeque::from(vec![cpu; samples]),
-            io_bps: VecDeque::from(vec![0; samples]),
-            network_bps: VecDeque::from(vec![0; samples]),
         };
         let names = |rows: &[ProcessViewRow]| {
             rows.iter()
@@ -8450,7 +8437,7 @@ mod tests {
         for (process, cpu) in [(&alpha, 10.0), (&zeta, 0.0)] {
             history.insert(
                 (process.pid.clone(), process.start_time_ms),
-                ring(cpu, RANKING_MIN_SAMPLES),
+                cpu_ring(cpu, RANKING_MIN_SAMPLES),
             );
         }
         let established = vec![alpha.clone(), zeta.clone()];
@@ -8469,7 +8456,7 @@ mod tests {
         let aardvark = sample("4", "Aardvark", 50.0);
         history.insert(
             (aardvark.pid.clone(), aardvark.start_time_ms),
-            ring(50.0, RANKING_MIN_SAMPLES - 1),
+            cpu_ring(50.0, RANKING_MIN_SAMPLES - 1),
         );
         let processes = vec![alpha, aardvark, zeta];
         let groups = build_process_groups(&processes, &history);
@@ -9206,13 +9193,14 @@ mod tests {
     fn runtime_only_query_does_not_leak_into_unrelated_settings_writes() {
         let base_dir = runtime_test_dir("runtime-only-query-durability");
         let mut store = RuntimeStore::from_base_dir(base_dir.clone());
-        let runtime_only = store.set_query_with_intent(
+        store.set_query_with_intent(
             RuntimeQuery {
                 focus_mode: ProcessFocusMode::Attention,
                 ..RuntimeQuery::default()
             },
             QueryWriteIntent::RuntimeOnly,
         );
+        let runtime_only = &store.snapshot;
         assert_eq!(
             runtime_only.settings.query.focus_mode,
             ProcessFocusMode::Attention
@@ -9285,13 +9273,14 @@ mod tests {
             store.publish_snapshot_only(None);
             assert_eq!(store.snapshot.processes.len(), 2);
 
-            let runtime_only = store.set_query_with_intent(
+            store.set_query_with_intent(
                 RuntimeQuery {
                     focus_mode: ProcessFocusMode::Attention,
                     ..RuntimeQuery::default()
                 },
                 QueryWriteIntent::RuntimeOnly,
             );
+            let runtime_only = &store.snapshot;
             assert_eq!(
                 runtime_only.settings.query.focus_mode,
                 ProcessFocusMode::Attention
@@ -9404,13 +9393,14 @@ mod tests {
         fs::remove_dir_all(&base_dir).expect("verified root is removed for invalidation");
         fs::write(&base_dir, "not a directory").expect("invalid root fixture writes");
 
-        let invalid = store.set_query_with_intent(
+        store.set_query_with_intent(
             RuntimeQuery {
                 filter_text: "invalid".to_string(),
                 ..RuntimeQuery::default()
             },
             QueryWriteIntent::UserMutation,
         );
+        let invalid = store.snapshot.clone();
         let persistence = invalid
             .persistence
             .as_ref()
@@ -9433,13 +9423,14 @@ mod tests {
         fs::create_dir_all(&base_dir).expect("root is recreated");
         fs::set_permissions(&base_dir, fs::Permissions::from_mode(0o700))
             .expect("recreated root is private");
-        let recovered = store.set_query_with_intent(
+        store.set_query_with_intent(
             RuntimeQuery {
                 filter_text: "recovered".to_string(),
                 ..RuntimeQuery::default()
             },
             QueryWriteIntent::UserMutation,
         );
+        let recovered = store.snapshot.clone();
         let persistence = recovered
             .persistence
             .as_ref()
@@ -9768,8 +9759,8 @@ mod tests {
             }
         }
 
-        let initial =
-            store.set_query_with_intent(RuntimeQuery::default(), QueryWriteIntent::RuntimeOnly);
+        store.set_query_with_intent(RuntimeQuery::default(), QueryWriteIntent::RuntimeOnly);
+        let initial = store.snapshot.clone();
         assert_eq!(initial.sample_seq, 1);
         assert_eq!(store.process_groups.len(), 5);
         assert_eq!(initial.process_view_rows.len(), 11);
@@ -9789,10 +9780,7 @@ mod tests {
     }
 
     fn attention_score_of(process: &ProcessSample) -> f64 {
-        process_attention_score(
-            process,
-            &ranking_values_for(&RankingHistory::new(), process),
-        )
+        process_attention_score(process, &ProcessRankingValues::instantaneous(process))
     }
 
     fn overview_rows_ranked(
@@ -9805,8 +9793,9 @@ mod tests {
             &full_view_query(),
             &attention_candidates(processes, history),
         );
-        apply_display_values(&mut rows, &display_by_workload(&groups));
-        shape_overview_rows(&rows, &ranking_by_workload(&groups))
+        let values = values_by_workload(&groups);
+        apply_display_values(&mut rows, &values);
+        shape_overview_rows(&rows, &values)
     }
 
     fn feed_processes(store: &mut RuntimeStore, processes: Vec<ProcessSample>, ts_ms: u64) {
@@ -9902,7 +9891,7 @@ mod tests {
     fn generations_rank_by_their_average_from_the_third_sample() {
         let base_dir = runtime_test_dir("ranking-min-samples-join");
         let mut store = RuntimeStore::from_base_dir(base_dir);
-        for (tick, cpu) in [50.0_f64, 50.0, 50.0].iter().enumerate() {
+        for (tick, cpu) in [100.0_f64, 100.0, 100.0].iter().enumerate() {
             feed_processes(
                 &mut store,
                 vec![sample("20", "Burst", *cpu)],
@@ -9910,7 +9899,8 @@ mod tests {
             );
         }
         // Three samples in: the ring is complete enough to rank by its average.
-        assert_eq!(group_ranking_cpu(&store, "20"), 30.0);
+        assert_eq!(group_ranking_cpu(&store, "20"), 100.0);
+        assert_eq!(emitted_cpu(&store.snapshot.process_view_rows), Some(100.0));
     }
 
     #[test]
@@ -9918,16 +9908,38 @@ mod tests {
         let base_dir = runtime_test_dir("ranking-window-average");
         let mut store = RuntimeStore::from_base_dir(base_dir);
         for (tick, cpu) in [10.0_f64, 20.0, 30.0, 40.0, 50.0].iter().enumerate() {
-            feed_processes(
-                &mut store,
-                vec![sample("10", "Worker", *cpu)],
-                10_000 + tick as u64 * 1_000,
-            );
+            let mut process = sample("10", "Worker", *cpu);
+            process.network_received_bps = Some(100);
+            // Exclude the unavailable and unmarked samples independently.
+            if tick == 2 {
+                process.network_received_bps = Some(999);
+            }
+            let network = &mut process.quality.as_mut().unwrap().network;
+            if tick == 1 {
+                network.as_mut().unwrap().quality = MetricQuality::Unavailable;
+            } else if tick == 2 {
+                *network = None;
+            }
+            feed_processes(&mut store, vec![process], 10_000 + tick as u64 * 1_000);
         }
         assert_eq!(group_ranking_cpu(&store, "10"), 30.0);
+        assert_eq!(store.process_groups[0].ranking.network_bps, 100);
         // A sixth sample evicts the oldest value.
         feed_processes(&mut store, vec![sample("10", "Worker", 0.0)], 20_000);
         assert_eq!(group_ranking_cpu(&store, "10"), 28.0);
+        assert_eq!(store.process_groups[0].ranking.network_bps, 100);
+    }
+
+    #[test]
+    fn an_unverified_start_cannot_inherit_an_earlier_pids_ranking() {
+        let mut store = RuntimeStore::from_base_dir(runtime_test_dir("ranking-unknown-start"));
+        for tick in 0..RANKING_WINDOW_SAMPLES as u64 {
+            let mut process = sample("10", "worker", 80.0);
+            process.start_time_ms = 0;
+            feed_processes(&mut store, vec![process], 10_000 + tick * 1000);
+        }
+        assert_eq!(group_ranking_cpu(&store, "10"), 0.0);
+        assert!(store.attention_members.is_empty());
     }
 
     #[test]
@@ -9961,7 +9973,7 @@ mod tests {
             13_000,
         );
         feed_processes(&mut store, vec![sample("10", "A", 5.0), restarted], 14_000);
-        assert_eq!(group_ranking_cpu(&store, "20"), 3.0);
+        assert_eq!(group_ranking_cpu(&store, "20"), 5.0);
     }
 
     #[test]

@@ -40,14 +40,13 @@ export function buildOverviewContributor(
   snapshot: RuntimeSnapshot,
   mode: DetailMode,
   collectionState: CollectionState,
+  row: ProcessViewRow | null = leadingOverviewRows(snapshot.overview_rows, mode, 1)[0] ?? null,
 ): { row: ProcessViewRow | null; statusLabel: string } {
-  if (mode === "disk") return { row: null, statusLabel: "No compatible process attribution" };
+  if (mode === "disk") return { row: null, statusLabel: "Process I/O can include cached data." };
   if (snapshot.sampled_at_ms === null || collectionState === "starting") {
     return { row: null, statusLabel: "Workload attribution unavailable without a system sample" };
   }
-  const row = leadingOverviewRows(snapshot.overview_rows, mode, 1)[0] ?? null;
-  if (!row)
-    return { row: null, statusLabel: "No available workload attribution for this resource" };
+  if (!row) return { row: null, statusLabel: "Process readings unavailable." };
   const metrics = processViewRowMetrics(row);
   const value =
     mode === "cpu"

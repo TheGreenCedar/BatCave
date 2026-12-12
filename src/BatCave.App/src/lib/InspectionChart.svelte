@@ -1,340 +1,169 @@
 <script lang="ts">
-  import { formatBytes, formatPercent, formatRate } from "./format";
+  import ArrowsInSimple from "phosphor-svelte/lib/ArrowsInSimple";
+  import ArrowsOutSimple from "phosphor-svelte/lib/ArrowsOutSimple";
+  import AreaPlot from "./AreaPlot.svelte";
+  import { chartClock, chartKey, chartY, machineCharts, nearestSample, sampleX, workloadCharts } from "./monitor";
+  import { formatMetricSource } from "./format";
   import type { ChartPalette } from "./themes";
+  import type { SystemHistoryPoint } from "./types";
   import type { HistoryMetric, WorkloadHistoryPoint } from "./workloadInspection";
-  export let points: WorkloadHistoryPoint[] = [];
-  export let retainedPoints = 0;
-  export let historyTruncated = false;
-  // oxlint-disable-next-line no-unassigned-vars -- Svelte assigns this required component prop.
+
+  type Source =
+    | { kind: "machine"; points: SystemHistoryPoint[]; interval: number }
+    | { kind: "workload"; points: WorkloadHistoryPoint[] };
+
+  export let source: Source;
   export let activeTheme: ChartPalette;
+  export let current: boolean;
+  export let sequence: number | null = null;
+  export let historyTruncated = false;
+  export let onSelect: (metric: HistoryMetric) => void = () => {};
+
   let expanded: HistoryMetric | null = null;
-  let selectedSequence: number | null = null;
-  const metrics: { key: HistoryMetric; label: string }[] = [
-    { key: "cpu", label: "CPU" },
-    { key: "memory", label: "Memory" },
-    { key: "io", label: "Read/write I/O" },
-    { key: "network", label: "Network" },
-  ];
-  $: selected = points.find((point) => point.sample_seq === selectedSequence) ?? points.at(-1);
-  $: selectedIndex = selected ? points.indexOf(selected) : 0;
-  $: firstTime = points[0]?.sampled_at_ms ?? 0;
-  $: lastTime = points.at(-1)?.sampled_at_ms ?? firstTime;
-  $: span = Math.max(1000, lastTime - firstTime);
-  function ceilingFor(samples: WorkloadHistoryPoint[], metric: HistoryMetric): number {
-    return (
-      Math.max(
-        metric === "cpu" ? 100 : 1,
-        ...samples.map((point) => point[metric].value ?? 0),
-      ) * 1.05
-    );
+  let preview: number | null = null;
+  $: points = source.points;
+  $: plots = source.kind === "machine"
+    ? machineCharts(source.points, activeTheme, source.interval)
+    : workloadCharts(source.points, activeTheme);
+  $: pinned = sequence === null ? points.length - 1 : points.findIndex(point => point.sample_seq === sequence);
+  $: index = preview !== null && points[preview] ? preview : pinned;
+  $: selected = points[index];
+  $: first = points[0]?.sampled_at_ms;
+  $: last = points.at(-1)?.sampled_at_ms;
+
+  function select(metric: HistoryMetric, next: number) {
+    preview = null;
+    sequence = points[next].sample_seq;
+    expanded = metric;
+    onSelect(metric);
   }
 
-  // Collapsed rows rescale CPU to the observed peak so quiet series stay readable.
-  function sparkCeilingFor(samples: WorkloadHistoryPoint[], metric: HistoryMetric): number {
-    const peak = Math.max(0, ...samples.map((point) => point[metric].value ?? 0));
-    return metric === "cpu" ? Math.max(10, peak * 1.2) : Math.max(1, peak) * 1.05;
+  function step(event: KeyboardEvent, metric: HistoryMetric) {
+    const next = chartKey(event, index, points.length);
+    if (next !== null) select(metric, next);
   }
 
-  function peakLabel(samples: WorkloadHistoryPoint[], metric: HistoryMetric): string {
-    const values = samples.flatMap((point) => (point[metric].value === null ? [] : [point[metric].value ?? 0]));
-    return values.length ? `peak ${formatValue(metric, Math.max(...values))}` : "";
-  }
-
-  function sampleCountLabel(shown: number, retained: number): string {
-    return retained > shown
-      ? `${shown} of ${retained} ${retained === 1 ? "sample" : "samples"}`
-      : `${shown} ${shown === 1 ? "sample" : "samples"}`;
-  }
-
-  function windowSpanLabel(first: number, last: number): string {
-    const spanMs = Math.max(0, last - first);
-    if (spanMs < 90_000) return `last ${Math.max(1, Math.round(spanMs / 1000))} s`;
-    return `last ${Math.round(spanMs / 60_000)} min`;
-  }
-  function strokeFor(theme: ChartPalette, metric: HistoryMetric): string {
-    return metric === "cpu"
-      ? theme.cpuStroke
-      : metric === "memory"
-        ? theme.memoryStroke
-        : metric === "io"
-          ? theme.diskReadStroke
-          : theme.networkDownStroke;
-  }
-  function formatValue(metric: HistoryMetric, value: number): string {
-    return metric === "cpu"
-      ? formatPercent(value)
-      : metric === "memory"
-        ? formatBytes(value)
-        : formatRate(value);
-  }
-  function formatLatest(samples: WorkloadHistoryPoint[], metric: HistoryMetric): string {
-    const latest = samples.at(-1);
-    if (!latest || latest[metric].value === null) return "—";
-    return formatValue(metric, latest[metric].value ?? 0);
-  }
-  function x(at: number, first: number, width: number): number {
-    return 8 + ((at - first) / width) * 584;
-  }
-  function chartPath(
-    samples: WorkloadHistoryPoint[],
-    resource: HistoryMetric,
-    first: number,
-    width: number,
-    max: number,
-    baseline: number,
-    amplitude: number,
-  ): string {
-    let drawing = false;
-    return samples
-      .map((point) => {
-        const value = point[resource].value;
-        if (value === null) {
-          drawing = false;
-          return "";
-        }
-        const command = drawing && !point.gap_before ? "L" : "M";
-        drawing = true;
-        return `${command}${8 + ((point.sampled_at_ms - first) / width) * 584},${baseline - (value / max) * amplitude}`;
-      })
-      .join(" ");
-  }
-  function toggleMetric(metric: HistoryMetric): void {
+  function toggle(metric: HistoryMetric) {
     expanded = expanded === metric ? null : metric;
-    selectedSequence = null;
+    onSelect(metric);
   }
-  function pointAtPointer(event: PointerEvent): void {
-    if (!(event.currentTarget instanceof SVGElement) || !points.length) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const at =
-      firstTime + Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)) * span;
-    const nearest = points.reduce(
-      (best, point) =>
-        Math.abs(point.sampled_at_ms - at) < Math.abs(best.sampled_at_ms - at) ? point : best,
-      points[0],
-    );
-    selectedSequence = nearest.sample_seq;
-  }
-  function chooseSample(event: Event): void {
-    if (event.currentTarget instanceof HTMLInputElement)
-      selectedSequence = points[Number(event.currentTarget.value)]?.sample_seq ?? null;
-  }
-  function time(value: number): string {
-    return new Date(value).toLocaleTimeString(undefined, {
-      hour12: false,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      fractionalSecondDigits: 3,
-    });
+
+  function describe(point: SystemHistoryPoint | WorkloadHistoryPoint, metric: HistoryMetric) {
+    const system = "system" in point;
+    const info = system ? point.system.quality?.[metric === "io" ? "disk" : metric] : point[metric];
+    const coverage = info && "available" in info && info.available < info.total && info.value !== null
+      ? info.available + "/" + info.total + " processes" : "";
+    const quality = coverage || (info?.quality === "partial" ? "Partial" : info?.quality === "estimated" ? "Estimated" : "");
+    const unit = system ? "" : metric === "cpu" ? "100% = 1 core" : metric === "memory" ? "Resident memory"
+      : metric === "io" ? "Read and write combined" : "Download and upload combined";
+    const title = [unit, info?.source && formatMetricSource(info.source)].filter(Boolean).join(" · ");
+    return { quality, title, missing: info?.quality === "held" ? "Pending" : "Unavailable" };
   }
 </script>
 
-<section class="inspection-history" aria-label="Workload history">
-  <div class="history-heading">
-    <h3>History</h3>
-    <small
-      >{sampleCountLabel(points.length, retainedPoints)}{points.length > 1
-        ? ` · ${windowSpanLabel(firstTime, lastTime)}`
-        : ""}</small
-    >
-  </div>
-  <p class="history-hint">Select a row to expand.</p>
-  <p class="history-limit" aria-hidden={!historyTruncated}>
-    {historyTruncated ? "Earlier samples are outside this retained window." : " "}
-  </p>
-  {#each metrics as metric (metric.key)}
-    {@const stroke = strokeFor(activeTheme, metric.key)}
-    {@const ceiling = ceilingFor(points, metric.key)}
-    {@const sparkCeiling = sparkCeilingFor(points, metric.key)}
-    <button
-      type="button"
-      class="history-row"
-      aria-expanded={expanded === metric.key}
-      aria-label={`${metric.label} history`}
-      onclick={() => toggleMetric(metric.key)}
-    >
-      <span class="history-row-label" title={metric.label}>{metric.label}</span>
-      <svg class="history-sparkline" viewBox="0 0 600 40" aria-hidden="true">
-        <path
-          d={chartPath(points, metric.key, firstTime, span, sparkCeiling, 36, 32)}
-          fill="none"
-          {stroke}
-          stroke-width="1.5"
-          vector-effect="non-scaling-stroke"
-        />
-      </svg>
-      <span class="history-row-value"
-        >{formatLatest(points, metric.key)}<small class="history-row-peak"
-          >{peakLabel(points, metric.key)}</small
-        ></span
-      >
-    </button>
-    {#if expanded === metric.key}
-      <div class="history-detail">
-        {#if selected}
-          <svg
-            viewBox="0 0 600 136"
-            role="img"
-            aria-label={`${metric.label} over recorded time; gaps represent missing measurements`}
-            onpointermove={pointAtPointer}
-          >
-            <line x1="8" x2="592" y1="122" y2="122" stroke="currentColor" opacity="0.2" />
-            <path
-              d={chartPath(points, metric.key, firstTime, span, ceiling, 122, 112)}
-              fill="none"
-              {stroke}
-              stroke-width="2"
-              vector-effect="non-scaling-stroke"
-            />
-            <line
-              x1={x(selected.sampled_at_ms, firstTime, span)}
-              x2={x(selected.sampled_at_ms, firstTime, span)}
-              y1="6"
-              y2="125"
-              stroke="currentColor"
-              opacity="0.45"
-              stroke-dasharray="3 3"
-            />
-            {#if selected[metric.key].value !== null}<circle
-                cx={x(selected.sampled_at_ms, firstTime, span)}
-                cy={122 - ((selected[metric.key].value ?? 0) / ceiling) * 112}
-                r="3.5"
-                fill={stroke}
-              />{/if}
-          </svg>
-          <div class="history-times"><span>{time(firstTime)}</span><span>{time(lastTime)}</span></div>
-          <input
-            type="range"
-            min="0"
-            max={Math.max(0, points.length - 1)}
-            value={selectedIndex}
-            oninput={chooseSample}
-            aria-label="Recorded sample"
-            aria-valuetext={`${time(selected.sampled_at_ms)}: ${selected[metric.key].value === null ? "No measurement" : formatValue(metric.key, selected[metric.key].value ?? 0)}`}
-          />
-          <div class="history-readout">
-            <time datetime={new Date(selected.sampled_at_ms).toISOString()}
-              >{time(selected.sampled_at_ms)}</time
-            >
-            <strong
-              >{selected[metric.key].value === null
-                ? "No measurement"
-                : formatValue(metric.key, selected[metric.key].value ?? 0)}</strong
-            >
-          </div>
-        {:else}<p>No samples retained for this identity.</p>{/if}
+<section class="inspection-history" aria-label={source.kind === "machine" ? "System history" : "Workload history"}>
+  {#if points.length}
+    <div class="history-selection">
+      {#if selected}
+        <time datetime={new Date(selected.sampled_at_ms).toISOString()} title={new Date(selected.sampled_at_ms).toISOString()}>
+          {sequence === null && preview === null ? (current ? "Live · " : "Last recorded · ") : ""}{chartClock.format(selected.sampled_at_ms)}
+        </time>
+      {:else}
+        <span role="status">Selected reading expired.</span>
+      {/if}
+      {#if sequence !== null}
+        <button type="button" onclick={() => { sequence = preview = null; }}>Show latest</button>
+      {:else if historyTruncated}
+        <span>Earlier readings expired</span>
+      {/if}
+    </div>
+  {/if}
+  {#if selected}
+    {@const cursor = sampleX(points, selected)}
+    {#each plots as plot (plot.metric)}
+      {@const open = expanded === plot.metric}
+      {@const name = plot.name === "I/O" ? "Read/write I/O" : plot.name}
+      {@const info = describe(selected,plot.metric)}
+      {@const series = plot.lines.map(line => {
+        const value = line.valueAt(index);
+        return {...line, text:value === null ? info.missing : plot.scale(value), y:value === null ? null : chartY(value,plot.maximum)};
+      })}
+      {@const peak = "peak" in plot ? plot.peak : undefined}
+      <div class="track" class:open>
+        <button type="button" class="history-row" aria-expanded={open}
+          aria-label={name+" history"} aria-describedby={"history-value-"+plot.metric}
+          title={info.title || name} onclick={() => toggle(plot.metric)}>
+          <span class="metric">
+            {#if open}<ArrowsInSimple size={15} aria-hidden="true"/>{:else}<ArrowsOutSimple size={15} aria-hidden="true"/>{/if}
+            {plot.name}
+            {#if plot.metric === "cpu" && source.kind === "workload"}<small>100% = 1 core</small>{/if}
+          </span>
+          <span class="readings" id={"history-value-"+plot.metric}>
+            {#if open && peak?.value != null}<small>Peak {peak.quality === "native" ? "" : "≈"}{plot.scale(peak.value)}</small>{/if}
+            {#if info.quality}<small>{info.quality}</small>{/if}
+            {#each series as line}
+              <span class="reading">
+                {#if line.label}<small><i class:dash={line.dashed} style:color={line.stroke}></i>{line.label}</small>{/if}
+                <strong class:missing={line.y === null}>{line.text}</strong>
+              </span>
+            {/each}
+          </span>
+        </button>
+        <div class="plot" role="slider" tabindex="0" aria-label={name+" sample"}
+          aria-valuemin="0" aria-valuemax={points.length-1} aria-valuenow={index}
+          aria-valuetext={[chartClock.format(selected.sampled_at_ms), ...series.map(line => line.label+" "+line.text),info.quality].join(" ")}
+          onkeydown={(event) => step(event,plot.metric)}
+          onpointermove={(event) => { if (event.pointerType === "mouse" && sequence === null) preview = nearestSample(points,event); }}
+          onpointerleave={() => preview = null}
+          onclick={(event) => select(plot.metric, nearestSample(points,event))}>
+          <AreaPlot {series} cursor={sequence !== null || preview !== null || points.length === 1 ? cursor : null} />
+        </div>
+      </div>
+    {/each}
+    {#if last !== undefined && last > first}
+      <div class="axis" aria-hidden="true">
+        <span>{chartClock.format(first)}</span><span>{chartClock.format((first+last)/2)}</span><span>{chartClock.format(last)}</span>
       </div>
     {/if}
-  {/each}
+  {:else if !points.length}
+    <p>No readings available.</p>
+  {/if}
 </section>
+
 <style>
-  .inspection-history {
-    margin: 18px 0;
-    min-width: 0;
-    color: var(--text);
-    font-size: 13px;
+  section { container-type:inline-size; color:var(--text); font-size:var(--text-sm); font-variant-numeric:tabular-nums; padding-bottom:12px; }
+  button { font:inherit; color:inherit; background:transparent; }
+  .history-selection,.axis,.history-row,.readings,.metric,.reading,small { display:flex; align-items:center; gap:7px; }
+  .history-selection,.axis,.history-row { justify-content:space-between; }
+  .history-selection,.axis,small,.missing { color:var(--text-muted); font-size:var(--text-xs); font-weight:450; }
+  .history-selection,.history-row,.metric,.readings { flex-wrap:wrap; }
+  .history-selection {min-height:2rem;}
+  .history-selection button { color:var(--accent); padding:5px 0; }
+  .track {padding-bottom:9px; border-top:1px solid var(--border-soft);}
+  .history-row {width:100%; padding:7px 0; min-height:2.25rem; text-align:left; font-weight:580;}
+  .history-row:hover,.open .metric {color:var(--accent)}
+  .metric :global(svg) {color:var(--text-muted)}
+  .readings {margin-left:auto;justify-content:flex-end;gap:5px 14px}
+  .reading,small {white-space:nowrap}
+  i {width:15px; border-top:3px solid currentColor}
+  i.dash {border-top-style:dashed}
+  .plot {
+    position:relative;
+    margin-inline:4px;
+    height:clamp(52px,8.6dvh,100px);
+    cursor:crosshair;
+    background-image:linear-gradient(to right,var(--border-soft) 1px,transparent 1px),linear-gradient(color-mix(in srgb,var(--border-soft) 70%,transparent) 1px,transparent 1px);
+    background-size:25% 50%;
+    border-bottom:1px solid var(--border-soft);
   }
-  .history-heading,
-  .history-times {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+  .open .plot { height:clamp(100px,17dvh,185px) }
+  .plot:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+  .axis { margin:0 4px; }
+  @container (max-width:23rem) {
+    .metric small {display:none;}
+    .readings {gap:4px 9px}
   }
-  .history-heading h3 {
-    margin: 0;
-    color: var(--text-soft);
-    font-size: var(--text-sm);
-    font-weight: 650;
-  }
-  .history-heading {
-    margin-bottom: 6px;
-  }
-  /* Identical columns on every row keep the four sparklines aligned. */
-  .history-row {
-    display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr) 7.5rem;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    border: 0;
-    border-top: 1px solid var(--border);
-    padding: 8px 0;
-    color: inherit;
-    background: transparent;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .history-row-label {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-soft);
-    font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .history-sparkline {
-    width: 100%;
-    min-width: 0;
-    height: 40px;
-    display: block;
-  }
-  .history-row-value {
-    min-width: 0;
-    display: grid;
-    justify-items: end;
-    gap: 2px;
-    font-variant-numeric: tabular-nums;
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    line-height: 1.2;
-    text-align: right;
-    white-space: nowrap;
-  }
-  .history-row-peak {
-    max-width: 100%;
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    text-overflow: ellipsis;
-  }
-  .history-hint {
-    margin: 0 0 4px;
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-  }
-  .history-detail svg {
-    width: 100%;
-    height: auto;
-    display: block;
-    margin-top: 12px;
-  }
-  .history-times,
-  small {
-    font-size: 11px;
-    color: var(--text-muted);
-  }
-  input {
-    width: 100%;
-    margin: 10px 0;
-  }
-  .history-readout {
-    display: grid;
-    gap: 5px;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-    padding-bottom: 8px;
-  }
-  .history-readout time {
-    font-size: 12px;
-  }
-  .history-readout strong {
-    font-size: 14px;
-  }
-  .history-limit {
-    color: var(--text-muted);
-    font-size: 12px;
-    margin: 8px 0;
+  @container (max-width:15rem) {
+    .axis span:nth-child(2) { display:none; }
   }
 </style>

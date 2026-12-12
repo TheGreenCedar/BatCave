@@ -311,7 +311,7 @@ test("Overview hero retains aggregate partial coverage and excludes held, unavai
   assert.equal(buildOverviewContributor(snapshot, "cpu", "live").row, group);
   assert.equal(
     buildOverviewContributor(snapshot, "cpu", "live").statusLabel,
-    "2 processes · 45% of one core · 1/2 · limited",
+    "2 processes · 45% of one core · 1/2",
   );
   for (const quality of ["held", "unavailable"] as const) {
     group.detail.quality.cpu = { quality };
@@ -323,7 +323,7 @@ test("Overview hero retains aggregate partial coverage and excludes held, unavai
   competitor.detail.process.quality!.cpu = { quality: "unavailable" };
   assert.deepEqual(buildOverviewContributor(snapshot, "cpu", "live"), {
     row: null,
-    statusLabel: "No available workload attribution for this resource",
+    statusLabel: "Process readings unavailable.",
   });
 });
 
@@ -357,7 +357,7 @@ test("Overview hero never treats aggregate process I/O as physical disk attribut
   snapshot.system.disk_write_bps = 0;
   assert.deepEqual(buildOverviewContributor(snapshot, "disk", "live"), {
     row: null,
-    statusLabel: "No compatible process attribution",
+    statusLabel: "Process I/O can include cached data.",
   });
   assert.equal(leadingOverviewRows(snapshot.overview_rows, "disk", 1)[0], group);
   assert.equal(
@@ -501,4 +501,29 @@ test("OverviewRanking reports an available update while held and applies it on r
     ranking.update("cpu", reordered).map((row) => row.detail.workload_id),
     reordered.map((row) => row.detail.workload_id),
   );
+});
+
+test("holding five leaders pins their identities, never a growing backlog or stale reading", () => {
+  const ranking = new OverviewRanking();
+  const base = makeFixtureSnapshot(1, undefined, "macos").overview_rows[0];
+  const batch = (offset: number) =>
+    Array.from({ length: 5 }, (_, index) => {
+      const row = structuredClone(base);
+      row.detail.workload_id = `job-${index + offset}`;
+      return row;
+    });
+  const first = ranking.update("cpu", batch(0));
+  ranking.setInteraction("focus", true);
+  for (let tick = 1; tick <= 100; tick++) {
+    const next = batch(tick);
+    const held = ranking.update("cpu", next);
+    assert.deepEqual(
+      held.map((row) => row.detail.workload_id),
+      first.map((row) => row.detail.workload_id),
+    );
+    assert.equal(ranking.staleKeys.size, Math.min(tick, 5));
+    if (tick < 5) assert.equal(held[tick], next[0]);
+  }
+  assert.deepEqual(ranking.setInteraction("focus", false), batch(100));
+  assert.equal(ranking.staleKeys.size, 0);
 });

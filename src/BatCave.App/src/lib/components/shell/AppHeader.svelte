@@ -3,7 +3,13 @@
   import GearSix from "phosphor-svelte/lib/GearSix";
   import brandIcon from "../../../../src-tauri/icons/64x64.png";
 
-  type AppView = "overview" | "explore";
+  import type { AppView } from "../../monitor";
+
+  const views = [
+    {id:"overview",label:"Overview",key:1},
+    {id:"history",label:"History",key:3},
+    {id:"explore",label:"Explore",key:2},
+  ] as const;
 
   export let activeView: AppView = "overview";
   export let pollState: "starting" | "native" | "fixture" | "error" = "starting";
@@ -17,36 +23,26 @@
 <header class="app-header">
   <div class="brand-lockup">
     <img class="brand-mark" src={brandIcon} alt="" />
-    <div>
-      <h1>BatCave</h1>
-      <p>Local resource monitor</p>
-    </div>
+    <h1>BatCave</h1>
   </div>
 
   <nav class="view-navigation" aria-label="Primary navigation">
-    <button
-      type="button"
-      data-view="overview"
-      title="Overview (1)"
-      class:active={activeView === "overview"}
-      aria-current={activeView === "overview" ? "page" : undefined}
-      onclick={() => onNavigate("overview")}
-    >Overview</button>
-    <button
-      type="button"
-      data-view="explore"
-      title="Explore (2)"
-      class:active={activeView === "explore"}
-      aria-current={activeView === "explore" ? "page" : undefined}
-      onclick={() => onNavigate("explore")}
-    >Explore</button>
+    {#each views as view (view.id)}
+      <button
+        type="button"
+        data-view={view.id}
+        title={`${view.label} (${view.key})`}
+        class:active={activeView === view.id}
+        aria-current={activeView === view.id ? "page" : undefined}
+        onclick={() => onNavigate(view.id)}
+      >{view.label}</button>
+    {/each}
   </nav>
 
   <div class="header-status-actions">
     {#if healthTone === "healthy" && pollState !== "fixture"}
-      <span class="monitoring-status" aria-label="Monitoring is active">
+      <span class="monitoring-status" title="Monitoring" aria-label="Monitoring is active">
         <Circle size={10} weight="fill" aria-hidden="true" />
-        Monitoring
       </span>
     {:else}
       <button
@@ -71,7 +67,6 @@
       onclick={onOpenSettings}
     >
       <GearSix size={20} weight="regular" aria-hidden="true" />
-      <span>Settings</span>
     </button>
   </div>
 </header>

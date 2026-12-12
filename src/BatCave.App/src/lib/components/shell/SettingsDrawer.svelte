@@ -385,7 +385,7 @@
       <section class="settings-section">
         <div class="settings-section-heading">
           <h3>Reset</h3>
-          <p>Clears retained chart history. Live values are not affected.</p>
+          <p>Clears the machine charts. Process history stays available.</p>
         </div>
         <div class="history-reset-actions">
           <button class="danger-outline" type="button" onclick={requestReset}>

@@ -4,6 +4,9 @@
   import MiniChart from "../../MiniChart.svelte";
   import type { DetailMode, ResourceSummaryOption } from "./types";
 
+  import type { SystemHistoryPoint } from "../../types";
+  export let points: SystemHistoryPoint[];
+  export let pollIntervalMs: number;
   export let resources: ResourceSummaryOption[] = [];
   export let activeMode: DetailMode;
   export let environmentLabel = "Local environment";
@@ -38,7 +41,7 @@
         <span class="resource-rail-readout">
           <strong>{resource.value}</strong>
           <span class="resource-spark" aria-hidden="true">
-            <MiniChart values={resource.values} max={resource.max} stroke={resource.stroke} fill={resource.fill} />
+            <MiniChart {points} {pollIntervalMs} metric={resource.mode} max={resource.max} stroke={resource.stroke} />
           </span>
         </span>
         {#each resource.supportingMetrics as metric (metric.label)}

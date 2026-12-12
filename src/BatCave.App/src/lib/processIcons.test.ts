@@ -5,12 +5,11 @@ import {
   processIconFamily,
   processIconKey,
   resolvedProcessIcon,
-  type ProcessIconCandidate,
 } from "./processIcons.ts";
 
 const nativeCodeIcon = "data:image/png;base64,code";
 
-function process(name: string, exe = name): ProcessIconCandidate {
+function process(name: string, exe = name) {
   return { name, exe };
 }
 
@@ -148,4 +147,16 @@ test("resolved or non-system executables are not flagged as system tools", () =>
   );
   assert.equal(resolvedProcessIcon({}, "C:\\Tools\\rg.exe").systemTool, undefined);
   assert.equal(resolvedProcessIcon({}, undefined).systemTool, undefined);
+});
+
+test("a tool inside an app cannot lend its icon to a different app or a standalone process", () => {
+  const owner = process("engine", "/Applications/Editor.app/Contents/Resources/engine");
+  const sibling = process("engine", "/Applications/Browser.app/Contents/Resources/engine");
+  const standalone = process("engine", "/opt/bin/engine");
+  const icons = buildResolvedProcessIconCatalog([owner, sibling, standalone], {
+    [processIconKey(owner)]: "editor",
+  });
+  assert.equal(icons[processIconKey(sibling)].origin, "fallback");
+  assert.equal(icons[processIconKey(standalone)].origin, "fallback");
+  assert.equal(icons[processIconKey(owner)].origin, "native");
 });
