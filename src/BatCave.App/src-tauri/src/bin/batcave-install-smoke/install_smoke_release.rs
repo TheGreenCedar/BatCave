@@ -3,9 +3,7 @@ use reqwest::header::HeaderMap;
 use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sigstore_verify::trust_root::{
-    SigstoreInstance, TrustedRoot, SIGSTORE_PRODUCTION_TRUSTED_ROOT,
-};
+use sigstore_verify::trust_root::{TrustedRoot, SIGSTORE_PRODUCTION_TRUSTED_ROOT};
 use sigstore_verify::types::{Bundle, Sha256Hash, SignatureContent};
 use sigstore_verify::{verify, IdentityMatcher, VerificationPolicy};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1445,7 +1443,9 @@ impl AttestationTrust for SigstoreTrust {
         }
         let (bundle, statement) = matches.pop().expect("one release attestation");
         validate_release_statement(&statement, tag, commit, release)?;
-        let root = TrustedRoot::from_embedded(SigstoreInstance::GitHub)
+        // GitHub rotated its timestamp signer after the library's embedded snapshot.
+        // Refresh from the authenticated CLI export in docs/macos-updater-post-public-smoke.md.
+        let root = TrustedRoot::from_json(include_str!("github-trusted-root.json"))
             .map_err(|_| Failure::AttestationRejected)?;
         // GitHub signs release statements with its own CA and timestamp service.
         // These certificates have a URI identity and no Actions issuer or public log.
