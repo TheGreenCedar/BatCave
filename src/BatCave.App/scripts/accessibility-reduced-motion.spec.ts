@@ -56,7 +56,8 @@ test("accessibility runtime emulates reduced motion and applies bounded motion s
 
   expect(result.mediaMatches).toBe(true);
   expect(cssTimeMilliseconds(result.animationDuration)).toBeLessThanOrEqual(0.01);
-  expect(cssTimeMilliseconds(result.transitionDuration)).toBeLessThanOrEqual(0.01);
+  // Even a sub-frame transition can paint a new status at the previous reading's size.
+  expect(cssTimeMilliseconds(result.transitionDuration)).toBe(0);
   expect(result.animationIterationCount).toBe("1");
   expect(result.scrollBehavior).toBe("auto");
 });
