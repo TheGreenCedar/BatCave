@@ -135,7 +135,7 @@ export function windowsSigningDispositions(tag) {
     ["batcave-collector-service.exe", "batcave_signed"],
     [asset("Windows NSIS installer and updater payload"), "generated_signed"],
     ["uninstall.exe", "generated_signed"],
-    ["MicrosoftEdgeWebView2RuntimeInstaller.exe", "upstream_preserved"],
+    ["MicrosoftEdgeWebview2Setup.exe", "upstream_preserved"],
   ]);
 }
 

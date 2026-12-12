@@ -10,9 +10,9 @@
 
 [Download BatCave](https://github.com/TheGreenCedar/BatCave/releases/latest) · [Release notes](https://github.com/TheGreenCedar/BatCave/releases) · [How to read the graphs](docs/live-layout.md)
 
-BatCave lets you go back to a spike in CPU, memory, disk or network activity and see which processes were running at that moment. Recent history stays on your machine for the current session.
+**Overview** shows CPU, memory, disk and network activity alongside your machine details. Select a resource to see the five processes or groups using the most.
 
-![BatCave History on an Apple Silicon Mac. The four graphs share a timeline. Disk reads peak at 380 MB/s on the right.](docs/images/batcave-history-macos.jpg)
+![BatCave Overview on macOS with Memory selected. The top five processes and groups appear beside the machine details.](docs/images/batcave-021-overview-macos.jpg)
 
 ## Follow a spike
 
@@ -20,7 +20,9 @@ BatCave lets you go back to a spike in CPU, memory, disk or network activity and
 2. Choose a process from the list below the graphs. Its history opens at the same moment. You can inspect a process that has since quit as long as BatCave still has its readings.
 3. Use the arrow keys to step through readings. Close the details pane and choose **Go live** to catch up.
 
-For a quick check, **Overview** shows your machine and up to five leading workloads for the resource you select. **System details** opens all four graphs together. Select a heading to enlarge one graph and see details such as individual CPU cores or disk totals.
+Recent history stays on your machine for the current session.
+
+**System details** opens all four graphs together. Select a heading to enlarge one graph and see details such as individual CPU cores or disk totals.
 
 In **Explore**, search by name, path or process ID. Open an app to inspect its members, or turn off **Group processes** to see individual processes.
 
@@ -41,6 +43,8 @@ Intel Macs, Windows ARM64, Linux ARM64, musl, and unlisted operating-system prof
 ## Install or update
 
 Choose the Windows setup program, Apple Silicon disk image, or Linux AppImage or Debian package on the [latest release page](https://github.com/TheGreenCedar/BatCave/releases/latest).
+
+Windows setup uses the WebView2 runtime already on your PC. If it’s missing, setup needs an internet connection to download it from Microsoft.
 
 On Windows, macOS and Linux AppImage, open **Settings → Updates → Check now** to look for a stable update. If you use the Debian package, install the new `.deb` through your package manager. BatCave only checks when you ask.
 
@@ -70,8 +74,6 @@ npm install
 cd ..\..
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-dev.ps1
 ```
-
-The Windows installer includes WebView2 for offline installation.
 
 ## Build and verify
 

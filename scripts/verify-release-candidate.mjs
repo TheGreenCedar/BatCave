@@ -15,8 +15,12 @@ import { parseReleaseTag, verifyWorkspaceReleaseVersion } from "./verify-release
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/u;
 const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
-const WEBVIEW_PRIMARY_SIGNATURE_SHA256 =
-  "sha256:00e9d4b9a1fc262393234092f4aa5ec565479caed2801d2df01634a7429674eb";
+const webviewException = JSON.parse(
+  fs.readFileSync(
+    new URL("./windows-signing/artifact-signing-contract.v1.json", import.meta.url),
+    "utf8",
+  ),
+).upstream_primary_signature_exception;
 
 function exactObjectKeys(value, expected, owner) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -216,8 +220,9 @@ export function validateWindowsSigningInventory(inventory, tag, sourceSha, asset
       throw new Error(`windows signing inventory record ${record.name} has an invalid timestamp`);
     }
     const pinnedPrimarySignature =
-      record.name === "MicrosoftEdgeWebView2RuntimeInstaller.exe" &&
-      record.sha256 === WEBVIEW_PRIMARY_SIGNATURE_SHA256 &&
+      tag === "v0.2.2" &&
+      record.name === webviewException.name &&
+      record.sha256 === `sha256:${webviewException.sha256}` &&
       record.signtool_policy === "pa_primary_0";
     if (
       record.authenticode_status !== "valid" ||
@@ -256,75 +261,6 @@ export function validateWindowsSigningInventory(inventory, tag, sourceSha, asset
   return inventory;
 }
 
-export function validateWindowsStorePreflightReceipt(receipt, tag, sourceSha, assets) {
-  exactObjectKeys(
-    receipt,
-    ["schema_version", "qualification", "source_sha", "tag", "package", "limitation"],
-    "windows Store preflight",
-  );
-  if (
-    receipt.schema_version !== 1 ||
-    receipt.qualification !== "source_preflight" ||
-    receipt.source_sha !== sourceSha ||
-    receipt.tag !== tag
-  ) {
-    throw new Error("windows Store preflight does not match the exact release candidate");
-  }
-  exactObjectKeys(
-    receipt.package,
-    [
-      "name",
-      "sha256",
-      "url",
-      "type",
-      "architecture",
-      "silent_parameters",
-      "offline_installer",
-      "authenticode",
-    ],
-    "windows Store preflight.package",
-  );
-  const installer = expectedReleaseAssetRoles(tag).roles.find(
-    ({ role }) => role === "Windows NSIS installer and updater payload",
-  );
-  const asset = assets.find(({ name }) => name === installer.name);
-  if (
-    !asset ||
-    receipt.package.name !== installer.name ||
-    receipt.package.sha256 !== asset.digest
-  ) {
-    throw new Error("windows Store preflight package does not match the signed installer asset");
-  }
-  const expectedUrl = `https://github.com/TheGreenCedar/BatCave/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(installer.name)}`;
-  if (receipt.package.url !== expectedUrl || receipt.package.url.includes("latest")) {
-    throw new Error("windows Store preflight must use the immutable versioned release URL");
-  }
-  if (
-    receipt.package.type !== "exe" ||
-    receipt.package.architecture !== "x64" ||
-    receipt.package.silent_parameters !== "/S" ||
-    receipt.package.offline_installer !== true
-  ) {
-    throw new Error("windows Store preflight must retain the offline x64 EXE and /S contract");
-  }
-  exactObjectKeys(
-    receipt.package.authenticode,
-    ["publisher_subject", "certificate_sha256", "rfc3161_timestamp_utc"],
-    "windows Store preflight.package.authenticode",
-  );
-  if (
-    !/^CN=Albert Najjar(?:,|$)/u.test(receipt.package.authenticode.publisher_subject) ||
-    !SHA256_DIGEST.test(receipt.package.authenticode.certificate_sha256) ||
-    !UTC_TIMESTAMP.test(receipt.package.authenticode.rfc3161_timestamp_utc)
-  ) {
-    throw new Error("windows Store preflight is missing the verified publisher evidence");
-  }
-  if (receipt.limitation !== "native_clean_machine_silent_install_pending") {
-    throw new Error("windows Store source preflight must retain its native-install limitation");
-  }
-  return receipt;
-}
-
 export function buildReleaseInventory(
   tag,
   sourceSha,
@@ -332,7 +268,6 @@ export function buildReleaseInventory(
   directory,
   windowsSigningMode = "unsigned",
   windowsSigning,
-  windowsStorePreflight,
 ) {
   parseReleaseTag(tag);
   requireCommitSha("source SHA", sourceSha);
@@ -342,11 +277,8 @@ export function buildReleaseInventory(
   if (windowsSigningMode === "azure" && windowsSigning === undefined) {
     throw new Error("Azure Windows signing requires a final production signing inventory");
   }
-  if (
-    windowsSigningMode === "unsigned" &&
-    (windowsSigning !== undefined || windowsStorePreflight !== undefined)
-  ) {
-    throw new Error("unsigned Windows mode cannot include signing or Store evidence");
+  if (windowsSigningMode === "unsigned" && windowsSigning !== undefined) {
+    throw new Error("unsigned Windows mode cannot include signing evidence");
   }
   const assets = verifyReleaseDirectory(tag, prerelease, directory);
   const inventory = { tag, source_sha: sourceSha, prerelease, assets };
@@ -357,14 +289,6 @@ export function buildReleaseInventory(
       sourceSha,
       assets,
     );
-    if (windowsStorePreflight !== undefined) {
-      inventory.windows_store_preflight = validateWindowsStorePreflightReceipt(
-        windowsStorePreflight,
-        tag,
-        sourceSha,
-        assets,
-      );
-    }
   }
   return inventory;
 }
@@ -458,7 +382,7 @@ function usage() {
     "  node scripts/verify-release-candidate.mjs identity <tag> <channel> <source-sha> <main-sha> <approved-source-sha>",
     "  node scripts/verify-release-candidate.mjs stage <input-directory> <output-directory>",
     "  node scripts/verify-release-candidate.mjs verify-inventory <tag> <prerelease> <phase> <directory>",
-    "  node scripts/verify-release-candidate.mjs inventory <tag> <source-sha> <prerelease> <directory> <output-json> [<unsigned|azure> [<windows-signing-json> [<windows-store-preflight-json>]]]",
+    "  node scripts/verify-release-candidate.mjs inventory <tag> <source-sha> <prerelease> <directory> <output-json> [<unsigned|azure> [<windows-signing-json>]]",
     "  node scripts/verify-release-candidate.mjs verify-readback <expected-json> <actual-json> <draft>",
     "  node scripts/verify-release-candidate.mjs verify-latest <expected-json> <latest-json>",
   ].join("\n");
@@ -493,8 +417,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         phase,
       );
       console.log(`verified ${phase} release inventory for ${assets.length} assets`);
-    } else if (command === "inventory" && [5, 6, 7, 8].includes(args.length)) {
-      const [tag, sourceSha, prerelease, directory, output, mode, signingFile, storeFile] = args;
+    } else if (command === "inventory" && [5, 6, 7].includes(args.length)) {
+      const [tag, sourceSha, prerelease, directory, output, mode, signingFile] = args;
       verifyWorkspaceReleaseVersion(tag);
       const inventory = buildReleaseInventory(
         tag,
@@ -503,7 +427,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         directory,
         mode,
         signingFile ? JSON.parse(fs.readFileSync(signingFile, "utf8")) : undefined,
-        storeFile ? JSON.parse(fs.readFileSync(storeFile, "utf8")) : undefined,
       );
       fs.writeFileSync(output, `${JSON.stringify(inventory, null, 2)}\n`);
       console.log(`wrote release inventory for ${inventory.assets.length} assets`);

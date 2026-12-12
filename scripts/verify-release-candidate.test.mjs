@@ -56,7 +56,7 @@ function windowsSigningFixture(tag = stableTag) {
     ({ role }) => role === "Windows NSIS installer and updater payload",
   ).name;
   const certificate = `sha256:${"b".repeat(64)}`;
-  const webView = "MicrosoftEdgeWebView2RuntimeInstaller.exe";
+  const webView = "MicrosoftEdgeWebview2Setup.exe";
   const files = [
     webView,
     "batcave-collector-service.exe",
@@ -98,40 +98,15 @@ function windowsSigningFixture(tag = stableTag) {
   };
 }
 
-function windowsStoreFixture(tag = stableTag) {
-  const signing = windowsSigningFixture(tag);
-  const installer = signing.files.find(({ name }) => name.endsWith("_x64-setup.exe"));
-  return {
-    schema_version: 1,
-    qualification: "source_preflight",
-    source_sha: sourceSha,
-    tag,
-    package: {
-      name: installer.name,
-      sha256: installer.sha256,
-      url: `https://github.com/TheGreenCedar/BatCave/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(installer.name)}`,
-      type: "exe",
-      architecture: "x64",
-      silent_parameters: "/S",
-      offline_installer: true,
-      authenticode: {
-        publisher_subject: installer.publisher_subject,
-        certificate_sha256: installer.certificate_sha256,
-        rfc3161_timestamp_utc: installer.rfc3161_timestamp_utc,
-      },
-    },
-    limitation: "native_clean_machine_silent_install_pending",
-  };
-}
-
 test("accepts primary-only trust only for the exact approved WebView payload", () => {
-  const signing = windowsSigningFixture();
-  const webView = signing.files.find(({ name }) => name === "MicrosoftEdgeWebView2RuntimeInstaller.exe");
-  webView.sha256 = "sha256:00e9d4b9a1fc262393234092f4aa5ec565479caed2801d2df01634a7429674eb";
+  const tag = "v0.2.2";
+  const signing = windowsSigningFixture(tag);
+  const webView = signing.files.find(({ name }) => name === "MicrosoftEdgeWebview2Setup.exe");
+  webView.sha256 = "sha256:aa0d34bc63ae42c4f6164c2ee6ecfdf573004a2d073234ef23394a8d8ada2577";
   webView.signtool_policy = "pa_primary_0";
-  assert.equal(validateWindowsSigningInventory(signing, stableTag, sourceSha, contractAssets()), signing);
+  assert.equal(validateWindowsSigningInventory(signing, tag, sourceSha, contractAssets(tag)), signing);
   for (const [label, mutate, error] of [
-    ["previous installer", (file) => file.sha256 = "sha256:3505a37b54a294c2bc423b30d6c02cd33a2e58dbcdc7e03b50d7a4112746c986", /not fully verified/u],
+    ["previous installer", (file) => file.sha256 = "sha256:00e9d4b9a1fc262393234092f4aa5ec565479caed2801d2df01634a7429674eb", /not fully verified/u],
     ["digest", (file) => file.sha256 = `sha256:${"e".repeat(64)}`, /not fully verified/u],
     ["publisher", (file) => file.publisher_subject = "CN=EdgeBuild", /trusted Microsoft signature/u],
     ["timestamp", (file) => file.rfc3161_timestamp_utc = null, /invalid timestamp/u],
@@ -142,15 +117,21 @@ test("accepts primary-only trust only for the exact approved WebView payload", (
   ]) {
     const invalid = structuredClone(signing);
     mutate(invalid.files.find(({ name }) => name === webView.name));
-    assert.throws(() => validateWindowsSigningInventory(invalid, stableTag, sourceSha, contractAssets()), error, label);
+    assert.throws(() => validateWindowsSigningInventory(invalid, tag, sourceSha, contractAssets(tag)), error, label);
   }
-  const wrongName = windowsSigningFixture();
+  const otherVersion = windowsSigningFixture();
+  Object.assign(otherVersion.files.find(({ name }) => name === webView.name), webView);
+  assert.throws(
+    () => validateWindowsSigningInventory(otherVersion, stableTag, sourceSha, contractAssets()),
+    /not fully verified/u,
+  );
+  const wrongName = windowsSigningFixture(tag);
   const service = wrongName.files.find(({ name }) => name === "batcave-collector-service.exe");
   service.sha256 = webView.sha256;
   service.signtool_policy = webView.signtool_policy;
-  assert.throws(() => validateWindowsSigningInventory(wrongName, stableTag, sourceSha, contractAssets()), /not fully verified/u);
+  assert.throws(() => validateWindowsSigningInventory(wrongName, tag, sourceSha, contractAssets(tag)), /not fully verified/u);
   webView.signtool_policy = "pa_all";
-  assert.equal(validateWindowsSigningInventory(signing, stableTag, sourceSha, contractAssets()), signing);
+  assert.equal(validateWindowsSigningInventory(signing, tag, sourceSha, contractAssets(tag)), signing);
 });
 
 test("accepts an explicitly approved main-tip candidate", () => {
@@ -458,7 +439,6 @@ test("builds a deterministic exact name, size, and digest inventory", () => {
     fs.writeFileSync(path.join(root, provenance.name), assetContents(provenance.name));
     assert.deepEqual(buildReleaseInventory(stableTag, sourceSha, false, root), candidateFixture());
     const signing = windowsSigningFixture();
-    const store = windowsStoreFixture();
     const signedInventory = buildReleaseInventory(
       stableTag,
       sourceSha,
@@ -466,16 +446,15 @@ test("builds a deterministic exact name, size, and digest inventory", () => {
       root,
       "azure",
       signing,
-      store,
     );
     assert.deepEqual(signedInventory.windows_signing, signing);
-    assert.deepEqual(signedInventory.windows_store_preflight, store);
+    assert.equal(Object.hasOwn(signedInventory, "windows_store_preflight"), false);
 
     const unsignedPe = structuredClone(signing);
     unsignedPe.files.find(({ name }) => name === "batcave-monitor.exe").authenticode_status =
       "not_signed";
     assert.throws(
-      () => buildReleaseInventory(stableTag, sourceSha, false, root, "azure", unsignedPe, store),
+      () => buildReleaseInventory(stableTag, sourceSha, false, root, "azure", unsignedPe),
       /not fully verified/u,
     );
     for (const [label, change, error] of [
@@ -488,19 +467,11 @@ test("builds a deterministic exact name, size, and digest inventory", () => {
       const invalid = structuredClone(signing);
       change(invalid.files);
       assert.throws(
-        () => buildReleaseInventory(stableTag, sourceSha, false, root, "azure", invalid, store),
+        () => buildReleaseInventory(stableTag, sourceSha, false, root, "azure", invalid),
         error,
         label,
       );
     }
-    const mutableUrl = structuredClone(store);
-    mutableUrl.package.url =
-      "https://github.com/TheGreenCedar/BatCave/releases/latest/download/setup.exe";
-    assert.throws(
-      () => buildReleaseInventory(stableTag, sourceSha, false, root, "azure", signing, mutableUrl),
-      /immutable versioned release URL/u,
-    );
-
     fs.writeFileSync(path.join(root, "unexpected.bin"), "unexpected");
     assert.throws(
       () => buildReleaseInventory(stableTag, sourceSha, false, root),
@@ -516,7 +487,6 @@ test("Azure mode requires final publisher evidence without making Store submissi
   try {
     for (const { name } of contractAssets()) fs.writeFileSync(path.join(root, name), assetContents(name));
     const signing = windowsSigningFixture();
-    const store = windowsStoreFixture();
     const signed = buildReleaseInventory(stableTag, sourceSha, false, root, "azure", signing);
     assert.deepEqual(signed.windows_signing, signing);
     assert.equal(Object.hasOwn(signed, "windows_store_preflight"), false);
@@ -526,15 +496,7 @@ test("Azure mode requires final publisher evidence without making Store submissi
       /requires a final production signing inventory/u,
     );
     assert.throws(
-      () => buildReleaseInventory(stableTag, sourceSha, false, root, "azure", undefined, store),
-      /requires a final production signing inventory/u,
-    );
-    assert.throws(
       () => buildReleaseInventory(stableTag, sourceSha, false, root, "unsigned", signing),
-      /unsigned Windows mode cannot include/u,
-    );
-    assert.throws(
-      () => buildReleaseInventory(stableTag, sourceSha, false, root, "unsigned", undefined, store),
       /unsigned Windows mode cannot include/u,
     );
     for (const mode of ["", "Azure", "signed", "test", null]) {
@@ -585,6 +547,9 @@ test("inventory CLI retains signing-only evidence and rejects a missing selected
       assert.equal(Object.hasOwn(candidate, "windows_store_preflight"), false);
     }
     fs.unlinkSync(output);
+    const store = spawnSync(process.execPath, [...args, "azure", signingFile, signingFile], { encoding: "utf8" });
+    assert.notEqual(store.status, 0, "the online installer cannot carry an offline Store receipt");
+    assert.equal(fs.existsSync(output), false);
     const wrongChannel = spawnSync(
       process.execPath,
       [script, "inventory", tag, sourceSha, String(!prerelease), assets, output],

@@ -11,7 +11,7 @@
         "template": "windows/installer-template.nsi"
       },
       "webviewInstallMode": {
-        "type": "offlineInstaller"
+        "type": "embedBootstrapper"
       }
     }
   }

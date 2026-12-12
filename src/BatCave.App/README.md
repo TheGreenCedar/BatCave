@@ -13,7 +13,7 @@ Product screenshots and verification screenshots must come from the native Tauri
 
 - Node.js 26
 - The Rust toolchain in [rust-toolchain.toml](../../rust-toolchain.toml)
-- Windows with Microsoft Edge WebView2 Evergreen Runtime. The NSIS bundle embeds Microsoft's Evergreen Standalone Installer and does not need network access during installation.
+- Windows with the Microsoft Edge WebView2 Evergreen Runtime. Setup needs internet access only if the runtime is missing.
 - Ubuntu/Debian plus the native Tauri packages
 - macOS 12 or newer on Apple Silicon plus Xcode Command Line Tools; Intel Macs are unsupported
 
@@ -112,7 +112,7 @@ npm run tauri -- build
 npm run tauri -- build --target aarch64-apple-darwin  # macOS Apple Silicon
 ```
 
-Windows output goes to `src-tauri/target/release`, including the executable and unsigned NSIS installer. `tauri.windows.conf.json` selects `offlineInstaller`, which embeds Microsoft's WebView2 Evergreen Standalone Installer. This adds roughly 127 MB but lets users install offline while retaining Evergreen servicing. There is no online-bootstrapper package. Build hosts may need network access to populate Tauri's WebView2 download cache.
+Windows output goes to `src-tauri/target/release`, including the executable and unsigned NSIS installer. `tauri.windows.conf.json` selects `embedBootstrapper`. Tauri bundles Microsoft’s small WebView2 setup program. On a fresh install, it runs only if neither the machine nor the current user has the runtime. A build host needs network access to populate an empty Tauri cache.
 
 Linux `.deb` and AppImage output goes to `src-tauri/target/release/bundle`. Apple Silicon `.app` and DMG output goes to `src-tauri/target/aarch64-apple-darwin/release/bundle`. Local Mac builds are not notarized; main-branch CI artifacts use ad-hoc signatures.
 

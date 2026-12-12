@@ -24,7 +24,6 @@ if ([string]::IsNullOrWhiteSpace($env:BATCAVE_SIGNTOOL_PATH) -or
     throw "BATCAVE_SIGNTOOL_PATH must identify the digest-pinned SignTool executable."
 }
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
 $contractPath = Join-Path $PSScriptRoot "windows-signing/artifact-signing-contract.v1.json"
 $contract = Get-Content -LiteralPath $contractPath -Raw | ConvertFrom-Json
 
@@ -60,27 +59,60 @@ function Get-GeneratedPeInputs([string]$ScriptPath) {
     $lines = @(Get-Content -LiteralPath $script)
     # Tauri 2.13 puts the File instructions in this sibling include and the
     # source paths in installer.nsi. Verify the bytes the installer embeds.
-    if ($lines -cnotcontains '!include "webview2.nsh"' -or
-        $lines -cnotcontains '!define INSTALLWEBVIEW2MODE "offlineInstaller"') {
-        throw "Expected the offline WebView2 installer section."
+    if ($lines -cnotcontains '!include "webview2.nsh"') {
+        throw "Expected the WebView2 installer section."
     }
     $lines += Get-Content -LiteralPath (Join-Path (Split-Path -Parent $script) "webview2.nsh")
     foreach ($line in $lines) {
         $match = [regex]::Match($line, '^\s*!define\s+([A-Za-z0-9_]+)\s+"([^"]*)"\s*$')
-        if ($match.Success) { $defines[$match.Groups[1].Value] = $match.Groups[2].Value }
+        if (-not $match.Success) { continue }
+        $key = $match.Groups[1].Value
+        if ($defines.ContainsKey($key) -and $key -in @(
+            "INSTALLWEBVIEW2MODE", "WEBVIEW2BOOTSTRAPPERPATH", "WEBVIEW2INSTALLERPATH"
+        )) {
+            throw "Duplicate generated NSIS definition for $key."
+        }
+        $defines[$key] = $match.Groups[2].Value
+    }
+    if ($defines["INSTALLWEBVIEW2MODE"] -cne "embedBootstrapper") {
+        throw "Expected INSTALLWEBVIEW2MODE to be embedBootstrapper."
+    }
+    if ($defines["WEBVIEW2INSTALLERPATH"] -cne "") {
+        throw "Expected WEBVIEW2INSTALLERPATH to be empty."
+    }
+    $bootstrapper = "MicrosoftEdgeWebview2Setup.exe"
+    if ([string]::IsNullOrWhiteSpace($defines["WEBVIEW2BOOTSTRAPPERPATH"]) -or
+        [System.IO.Path]::GetFileName($defines["WEBVIEW2BOOTSTRAPPERPATH"]) -cne $bootstrapper) {
+        throw "Expected WEBVIEW2BOOTSTRAPPERPATH to identify $bootstrapper."
     }
 
     $inputs = [System.Collections.Generic.List[string]]::new()
+    $embedded = @("batcave-monitor.exe", "batcave-collector-service.exe", $bootstrapper)
     foreach ($line in $lines) {
         if ($line -notmatch '^\s*File(?:\s|$)') { continue }
-        $matches = [regex]::Matches($line, '"([^"]+)"')
-        if ($matches.Count -eq 0) { continue }
-        $source = Resolve-NsisValue $matches[$matches.Count - 1].Groups[1].Value $defines
-        if ([System.IO.Path]::GetExtension($source) -notin @(".exe", ".dll")) { continue }
+        if ($line -notmatch '^\s*File(?:\s+/a)?(?:\s+"/oname=([^"]+)")?\s+"([^"]+)"\s*$') {
+            throw "Unexpected generated NSIS File instruction: $line"
+        }
+        $destination = $Matches[1]
+        $sourceMacro = $Matches[2]
+        # Tauri's inactive offline branch references the empty installer path.
+        if ($sourceMacro -ceq '${WEBVIEW2INSTALLERPATH}') { continue }
+        $source = Resolve-NsisValue $sourceMacro $defines
+        $name = [System.IO.Path]::GetFileName($source)
+        if ($name -notmatch '\.(exe|dll)$' -and $destination -notmatch '\.(exe|dll)$') { continue }
+        $target = if ($name -ceq $bootstrapper) { '$TEMP\MicrosoftEdgeWebview2Setup.exe' } else { $name }
+        if ($embedded -cnotcontains $name -or ($destination -and $destination -cne $target) -or
+            ($name -ceq $bootstrapper -and ($sourceMacro -cne '${WEBVIEW2BOOTSTRAPPERPATH}' -or -not $destination))) {
+            throw "Generated NSIS script contains an unexpected embedded PE: $line"
+        }
+        $embedded = @($embedded | Where-Object { $_ -cne $name })
         if (-not [System.IO.Path]::IsPathRooted($source)) {
             $source = Join-Path (Split-Path -Parent $script) $source
         }
         $inputs.Add([System.IO.Path]::GetFullPath($source))
+    }
+    if ($embedded.Count -ne 0) {
+        throw "Generated NSIS script is missing expected PE inputs: $embedded"
     }
     return $inputs
 }
@@ -110,6 +142,9 @@ function Test-ExpectedSubject([string]$Disposition, [string]$Subject) {
 
 $allPaths = [System.Collections.Generic.List[string]]::new()
 foreach ($candidate in $Path) { $allPaths.Add([System.IO.Path]::GetFullPath($candidate)) }
+if ($Phase -ceq "final" -and [string]::IsNullOrWhiteSpace($GeneratedInstallerScript)) {
+    throw "Final signature inventory requires the generated NSIS script."
+}
 if (-not [string]::IsNullOrWhiteSpace($GeneratedInstallerScript)) {
     foreach ($candidate in (Get-GeneratedPeInputs $GeneratedInstallerScript)) {
         if (-not $allPaths.Contains($candidate)) { $allPaths.Add($candidate) }
@@ -126,9 +161,6 @@ foreach ($candidate in ($allPaths | Sort-Object)) {
     $name = [System.IO.Path]::GetFileName($candidate)
     if ($name -cmatch '^BatCave Monitor_.+_x64-setup\.exe$') {
         $name = $name.Replace(' ', '.')
-    }
-    if ($name -ceq "MicrosoftEdgeWebView2RuntimeInstallerX64.exe") {
-        $name = "MicrosoftEdgeWebView2RuntimeInstaller.exe"
     }
     if ($seenNames.ContainsKey($name)) {
         $prior = $seenNames[$name]
@@ -152,18 +184,17 @@ foreach ($candidate in ($allPaths | Sort-Object)) {
     }
 
     $digest = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant()
+    $signaturePolicy = "pa_all"
+    $verificationOutput = & $env:BATCAVE_SIGNTOOL_PATH verify /pa /all /v $candidate 2>&1
     $exception = $contract.upstream_primary_signature_exception
-    $signatureSelection = @('/all')
-    $signaturePolicy = 'pa_all'
-    if ($name -ceq $exception.name -and $digest -ceq $exception.sha256) {
-        if ($exception.signature_index -ne 0) {
-            throw "The pinned upstream exception must select the primary signature."
-        }
-        # These exact Microsoft bytes also carry an untrusted EdgeBuild secondary signature.
-        $signatureSelection = @('/ds', '0')
-        $signaturePolicy = 'pa_primary_0'
+    if ($LASTEXITCODE -eq 1 -and $disposition -ceq "upstream_preserved" -and
+        $name -ceq $exception.name -and $exception.signature_index -eq 0 -and
+        $digest -ceq $exception.sha256) {
+        # Limit primary-only verification to the pinned dual-signed Microsoft bootstrapper.
+        Write-Warning "SignTool /all failed for pinned $name ($digest). Checking its primary signature."
+        $signaturePolicy = "pa_primary_0"
+        $verificationOutput = & $env:BATCAVE_SIGNTOOL_PATH verify /pa /ds "0" /v $candidate 2>&1
     }
-    $verificationOutput = & $env:BATCAVE_SIGNTOOL_PATH verify /pa @signatureSelection /v $candidate 2>&1
     if ($LASTEXITCODE -ne 0) {
         throw "SignTool trust verification failed for $name with exit code $LASTEXITCODE.`n$($verificationOutput -join [Environment]::NewLine)"
     }
@@ -181,9 +212,12 @@ foreach ($candidate in ($allPaths | Sort-Object)) {
         ([Globalization.DateTimeStyles]::AllowWhiteSpaces -bor [Globalization.DateTimeStyles]::AssumeLocal)
     ).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 
+    if ((Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digest) {
+        throw "Packaged PE $name changed during SignTool verification."
+    }
     $records.Add([ordered]@{
         name = $name
-        sha256 = "sha256:$((Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant())"
+        sha256 = "sha256:$digest"
         disposition = $disposition
         original_sha256 = $null
         publisher_subject = $signature.SignerCertificate.Subject
@@ -197,7 +231,7 @@ foreach ($candidate in ($allPaths | Sort-Object)) {
 
 $required = @($contract.batcave_owned_files | Where-Object { $_ -cne "uninstall.exe" })
 if ($Phase -ceq "final") {
-    $required += @("MicrosoftEdgeWebView2RuntimeInstaller.exe", "uninstall.exe")
+    $required += @("MicrosoftEdgeWebview2Setup.exe", "uninstall.exe")
     $installers = @($records.name | Where-Object { $_ -cmatch '^BatCave\.Monitor_.+_x64-setup\.exe$' })
     if ($installers.Count -ne 1) {
         throw "Final signature inventory requires exactly one versioned NSIS installer."

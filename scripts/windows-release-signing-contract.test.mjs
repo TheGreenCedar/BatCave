@@ -18,8 +18,8 @@ const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
 const json = (file) => JSON.parse(read(file));
 const sourceSha = "0123456789abcdef0123456789abcdef01234567";
 const webViewException = {
-  name: "MicrosoftEdgeWebView2RuntimeInstaller.exe",
-  sha256: "00e9d4b9a1fc262393234092f4aa5ec565479caed2801d2df01634a7429674eb",
+  name: "MicrosoftEdgeWebview2Setup.exe",
+  sha256: "aa0d34bc63ae42c4f6164c2ee6ecfdf573004a2d073234ef23394a8d8ada2577",
   signature_index: 0,
 };
 
@@ -172,30 +172,30 @@ if (Test-Path -LiteralPath variable:\\LASTEXITCODE) { exit $LASTEXITCODE }
   }
 });
 
-test("production inventory binds the raw spaced NSIS installer to its canonical release name", () => {
+test("production inventory verifies the signed installer, embedded bootstrapper and owned executables", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "batcave-signature-inventory-"));
   try {
     const tag = "v0.2.1-rc.1";
     const rawInstallerName = "BatCave Monitor_0.2.1-rc.1_x64-setup.exe";
     const installerName = "BatCave.Monitor_0.2.1-rc.1_x64-setup.exe";
     const contract = json("scripts/windows-signing/artifact-signing-contract.v1.json");
-    const rawWebViewName = "MicrosoftEdgeWebView2RuntimeInstallerX64.exe";
-    const names = [
-      ...contract.batcave_owned_files,
-      rawWebViewName,
-      rawInstallerName,
-    ];
+    const bootstrapper = webViewException.name;
+    const names = [...contract.batcave_owned_files, bootstrapper, rawInstallerName];
     for (const name of names) fs.writeFileSync(path.join(root, name), `fixture bytes for ${name}`);
     const inputs = path.join(root, "inputs.json");
-    fs.writeFileSync(inputs, JSON.stringify(names.filter((name) => name !== rawWebViewName).map((name) => path.join(root, name))));
+    fs.writeFileSync(inputs, JSON.stringify(names.filter((name) => name !== bootstrapper).map((name) => path.join(root, name))));
     const generatedInstaller = path.join(root, "installer.nsi");
-    fs.writeFileSync(generatedInstaller, [
-      '!define INSTALLWEBVIEW2MODE "offlineInstaller"',
-      '!define WEBVIEW2BOOTSTRAPPERPATH ""',
-      '!define WEBVIEW2INSTALLERPATH "' + path.join(root, rawWebViewName) + '"',
+    const generated = [
+      '!define INSTALLWEBVIEW2MODE "embedBootstrapper"',
+      `!define WEBVIEW2BOOTSTRAPPERPATH "${path.join(root, bootstrapper)}"`,
+      '!define WEBVIEW2INSTALLERPATH ""',
+      '!define MAINBINARYSRCPATH "batcave-monitor.exe"',
       '!include "webview2.nsh"',
+      'File "${MAINBINARYSRCPATH}"',
+      'File /a "/oname=batcave-collector-service.exe" "batcave-collector-service.exe"',
       "",
-    ].join("\n"));
+    ].join("\n");
+    fs.writeFileSync(generatedInstaller, generated);
     fs.writeFileSync(path.join(root, "webview2.nsh"), [
       'File "/oname=$TEMP\\MicrosoftEdgeWebview2Setup.exe" "${WEBVIEW2BOOTSTRAPPERPATH}"',
       'File "/oname=$TEMP\\MicrosoftEdgeWebView2RuntimeInstaller.exe" "${WEBVIEW2INSTALLERPATH}"',
@@ -204,10 +204,11 @@ test("production inventory binds the raw spaced NSIS installer to its canonical 
     fs.writeFileSync(tool, `
 [IO.File]::AppendAllLines($env:TEST_TOOL_CALLS, [string[]]@($args[-1]))
 [IO.File]::AppendAllLines($env:TEST_TOOL_ARGUMENTS, [string[]]@(ConvertTo-Json -InputObject @($args) -Compress))
-$dualSignature = [IO.Path]::GetFileName($args[-1]) -eq $env:TEST_DUAL_SIGNATURE_FILE
+$name = [IO.Path]::GetFileName($args[-1])
+$dualSignature = $name -eq $env:TEST_DUAL_SIGNATURE_FILE
 $global:LASTEXITCODE = $(if ($env:TEST_REJECT_TRUST -eq 'true' -or ($dualSignature -and ($args -contains '/all' -or $env:TEST_REJECT_PRIMARY -eq 'true'))) { 1 } else { 0 })
 if ($global:LASTEXITCODE -ne 0) { 'SignTool Error: EdgeBuild untrusted root diagnostic' }
-if ($env:TEST_NO_TIMESTAMP -ne 'true' -and [IO.Path]::GetFileName($args[-1]) -ne $env:TEST_NO_TIMESTAMP_FILE) { "The signature is timestamped: $env:TEST_TIMESTAMP" }
+if ($env:TEST_NO_TIMESTAMP -ne 'true' -and $name -ne $env:TEST_NO_TIMESTAMP_FILE) { "The signature is timestamped: $env:TEST_TIMESTAMP" }
 `);
     const harness = path.join(root, "inventory-test.ps1");
     fs.writeFileSync(harness, `
@@ -228,7 +229,7 @@ $microsoft = New-TestCertificate 'CN=Microsoft Corporation'
 function Get-AuthenticodeSignature([string]$LiteralPath) {
     [IO.File]::AppendAllLines($env:TEST_SIGNATURE_CALLS, [string[]]@($LiteralPath))
     $name = [IO.Path]::GetFileName($LiteralPath)
-    $upstream = $name -eq 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
+    $upstream = $name -ceq 'MicrosoftEdgeWebview2Setup.exe'
     $installer = $name -like 'BatCave*setup.exe'
     return [pscustomobject]@{
         Status = $(if (($installer -and $env:TEST_REJECT_SIGNATURE -eq 'true') -or $name -eq $env:TEST_REJECT_SIGNATURE_FILE) {
@@ -284,7 +285,17 @@ try {
     assert.ok(installer, "inventory must use the public release name");
     assert.equal(installer.sha256, digest(rawInstallerName));
     assert.equal(installer.publisher_subject, "CN=Albert Najjar");
-    assert.equal(inventory.files.find(({ name }) => name === "MicrosoftEdgeWebView2RuntimeInstaller.exe").sha256, digest(rawWebViewName));
+    assert.equal(inventory.files.length, 6);
+    const upstream = inventory.files.find(({ name }) => name === bootstrapper);
+    assert.equal(upstream.sha256, digest(bootstrapper));
+    assert.equal(upstream.disposition, "upstream_preserved");
+    assert.ok(inventory.files.every((file) => file.signtool_policy === "pa_all"));
+    const calls = fs.readFileSync(toolArguments, "utf8").trim().split(/\r?\n/u).map((line) => JSON.parse(line));
+    for (const name of names) {
+      const file = path.join(root, name);
+      assert.deepEqual(calls.find((args) => args.at(-1) === file), ["verify", "/pa", "/all", "/v", file]);
+      assert.equal(fs.readFileSync(file, "utf8"), `fixture bytes for ${name}`);
+    }
     const utcTimestamp = (day) => new Date(2026, 9, day, 12, 39, 5).toISOString().replace(".000Z", "Z");
     assert.ok(inventory.files.every((file) => file.rfc3161_timestamp_utc === utcTimestamp(16)));
     assert.equal(fs.existsSync(path.join(root, installerName)), false);
@@ -292,12 +303,6 @@ try {
       assert.deepEqual(fs.readFileSync(log, "utf8").trim().split(/\r?\n/u).sort(),
         names.map((name) => path.join(root, name)).sort());
     }
-    const assets = [
-      [installerName, rawInstallerName],
-      ["batcave-monitor.exe", "batcave-monitor.exe"],
-      ["batcave-monitor-cli.exe", "batcave-monitor-cli.exe"],
-    ].map(([name, rawName]) => ({ name, digest: digest(rawName) }));
-    assert.equal(validateWindowsSigningInventory(inventory, tag, sourceSha, assets), inventory);
     for (const timestamp of ["Fri Oct 2 12:39:05 2026", "Fri Oct  2 12:39:05 2026", "Fri Oct 02 12:39:05 2026"]) {
       const padded = run({ TEST_TIMESTAMP: timestamp });
       assert.equal(padded.status, 0, padded.stderr);
@@ -322,59 +327,90 @@ try {
       assert.match(rejected.stderr, message);
     }
 
-    // Exercise the real writer with small fixture bytes; the production pin is checked separately.
+    // Pin fixture bytes only in the isolated writer. Verify the production pin below.
     const fixtureScripts = path.join(root, "scripts");
     fs.mkdirSync(path.join(fixtureScripts, "windows-signing"), { recursive: true });
     const fixtureWriter = path.join(fixtureScripts, "write-windows-signature-inventory.ps1");
     fs.copyFileSync(path.join(ROOT, "scripts/write-windows-signature-inventory.ps1"), fixtureWriter);
-    contract.upstream_primary_signature_exception = { ...webViewException, sha256: digest(rawWebViewName).slice(7) };
+    contract.upstream_primary_signature_exception = { ...webViewException, sha256: digest(bootstrapper).slice(7) };
     fs.writeFileSync(path.join(fixtureScripts, "windows-signing/artifact-signing-contract.v1.json"), JSON.stringify(contract));
-    const originalBytes = new Map(names.map((name) => [name, fs.readFileSync(path.join(root, name))]));
     const exceptionRun = (overrides = {}) => {
       fs.rmSync(output, { force: true });
       fs.rmSync(toolArguments, { force: true });
-      return run({ TEST_WRITER: fixtureWriter, TEST_DUAL_SIGNATURE_FILE: rawWebViewName, ...overrides });
+      return run({ TEST_WRITER: fixtureWriter, TEST_DUAL_SIGNATURE_FILE: bootstrapper, ...overrides });
     };
     const argumentsFor = (name) => fs.readFileSync(toolArguments, "utf8").trim().split(/\r?\n/u)
-      .map((line) => JSON.parse(line)).find((args) => args.at(-1) === path.join(root, name));
+      .map((line) => JSON.parse(line)).filter((args) => args.at(-1) === path.join(root, name));
+    const all = (name) => ["verify", "/pa", "/all", "/v", path.join(root, name)];
+    const trusted = exceptionRun({ TEST_DUAL_SIGNATURE_FILE: "" });
+    assert.equal(trusted.status, 0, trusted.stderr);
+    assert.deepEqual(argumentsFor(bootstrapper), [all(bootstrapper)]);
+    const trustedInventory = JSON.parse(fs.readFileSync(output, "utf8"));
+    assert.ok(trustedInventory.files.every((file) => file.signtool_policy === "pa_all"));
     const accepted = exceptionRun();
     assert.equal(accepted.status, 0, accepted.stderr);
     const exceptedInventory = JSON.parse(fs.readFileSync(output, "utf8"));
-    assert.equal(exceptedInventory.files.find(({ name }) => name === webViewException.name).signtool_policy, "pa_primary_0");
+    assert.equal(exceptedInventory.files.find(({ name }) => name === bootstrapper).signtool_policy, "pa_primary_0");
+    assert.deepEqual(argumentsFor(bootstrapper), [
+      all(bootstrapper), ["verify", "/pa", "/ds", "0", "/v", path.join(root, bootstrapper)],
+    ]);
     for (const name of names) {
-      assert.deepEqual(argumentsFor(name), name === rawWebViewName
-        ? ["verify", "/pa", "/ds", "0", "/v", path.join(root, name)]
-        : ["verify", "/pa", "/all", "/v", path.join(root, name)]);
-      assert.deepEqual(fs.readFileSync(path.join(root, name)), originalBytes.get(name), name);
+      if (name !== bootstrapper) assert.deepEqual(argumentsFor(name), [all(name)]);
+      assert.equal(fs.readFileSync(path.join(root, name), "utf8"), `fixture bytes for ${name}`);
     }
     for (const overrides of [
       { TEST_REJECT_PRIMARY: "true" },
-      { TEST_REJECT_SIGNATURE_FILE: rawWebViewName },
-      { TEST_REJECT_PUBLISHER_FILE: rawWebViewName },
-      { TEST_NO_TIMESTAMP_CERT_FILE: rawWebViewName },
-      { TEST_NO_TIMESTAMP_FILE: rawWebViewName },
+      { TEST_REJECT_SIGNATURE_FILE: bootstrapper },
+      { TEST_REJECT_PUBLISHER_FILE: bootstrapper },
+      { TEST_NO_TIMESTAMP_CERT_FILE: bootstrapper },
+      { TEST_NO_TIMESTAMP_FILE: bootstrapper },
     ]) {
       const rejected = exceptionRun(overrides);
       assert.equal(rejected.status, 1, JSON.stringify(overrides));
       assert.equal(fs.existsSync(output), false);
       if (overrides.TEST_REJECT_PRIMARY) assert.match(rejected.stderr, /EdgeBuild untrusted root diagnostic/u);
     }
-    for (const name of [rawWebViewName, "batcave-monitor.exe"]) {
-      fs.writeFileSync(path.join(root, name), name === rawWebViewName ? "changed upstream bytes" : originalBytes.get(rawWebViewName));
+    for (const name of [bootstrapper, "batcave-monitor.exe"]) {
+      fs.writeFileSync(path.join(root, name), name === bootstrapper ? "changed upstream bytes" : `fixture bytes for ${bootstrapper}`);
       const rejected = exceptionRun({ TEST_DUAL_SIGNATURE_FILE: name });
       assert.equal(rejected.status, 1, rejected.stderr);
-      assert.deepEqual(argumentsFor(name), ["verify", "/pa", "/all", "/v", path.join(root, name)]);
+      assert.deepEqual(argumentsFor(name), [all(name)]);
       assert.match(rejected.stderr, /EdgeBuild untrusted root diagnostic/u);
       assert.equal(fs.existsSync(output), false);
-      fs.writeFileSync(path.join(root, name), originalBytes.get(name));
+      fs.writeFileSync(path.join(root, name), `fixture bytes for ${name}`);
     }
-    const unexpected = path.join(root, "unexpected.dll");
-    fs.writeFileSync(unexpected, "unexpected native resource");
-    fs.appendFileSync(generatedInstaller, `File /a "/oname=unexpected.dll" "${unexpected}"\n`);
-    const extra = exceptionRun();
+    for (const [script, message] of [
+      [generated.replace("embedBootstrapper", "offlineInstaller"), /embedBootstrapper/u],
+      [generated.replace(path.join(root, bootstrapper), ""), /WEBVIEW2BOOTSTRAPPERPATH/u],
+      [generated.replace("WEBVIEW2BOOTSTRAPPERPATH", "UNEXPECTEDPATH"), /WEBVIEW2BOOTSTRAPPERPATH/u],
+      [generated.replace(bootstrapper, "other.exe"), /WEBVIEW2BOOTSTRAPPERPATH/u],
+      [generated.replace('INSTALLERPATH ""', 'INSTALLERPATH "runtime.exe"'), /WEBVIEW2INSTALLERPATH/u],
+      [generated.replace('!define WEBVIEW2INSTALLERPATH ""', ""), /WEBVIEW2INSTALLERPATH/u],
+      [generated + '!define INSTALLWEBVIEW2MODE "downloadBootstrapper"', /INSTALLWEBVIEW2MODE/u],
+      [generated + 'File "unexpected.dll"', /unexpected embedded PE/u],
+      [generated + 'File "batcave-monitor-cli.exe"', /unexpected embedded PE/u],
+      [generated + 'File /a "/oname=unexpected.exe" "renamed.dat"', /unexpected embedded PE/u],
+      [undefined, /requires the generated NSIS script/u],
+    ]) {
+      fs.rmSync(output, { force: true });
+      if (script) fs.writeFileSync(generatedInstaller, script);
+      const rejected = run({ TEST_GENERATED_INSTALLER: script ? generatedInstaller : "" });
+      assert.equal(rejected.status, 1, rejected.stderr);
+      assert.match(rejected.stderr, message);
+      assert.equal(fs.existsSync(output), false);
+    }
+    fs.writeFileSync(generatedInstaller, generated);
+    fs.appendFileSync(path.join(root, "webview2.nsh"), '\nFile "MicrosoftEdgeWebView2RuntimeInstallerX64.exe"\n');
+    const extra = run();
     assert.equal(extra.status, 1, extra.stderr);
-    assert.match(extra.stderr, /outside the signed-file allowlist: unexpected\.dll/u);
+    assert.match(extra.stderr, /unexpected embedded PE/u);
     assert.equal(fs.existsSync(output), false);
+    const assets = [
+      [installerName, rawInstallerName],
+      ["batcave-monitor.exe", "batcave-monitor.exe"],
+      ["batcave-monitor-cli.exe", "batcave-monitor-cli.exe"],
+    ].map(([name, rawName]) => ({ name, digest: digest(rawName) }));
+    assert.equal(validateWindowsSigningInventory(inventory, tag, sourceSha, assets), inventory);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -396,6 +432,12 @@ test("pins the OIDC identity and every new signing tool input", () => {
   );
   assert.equal(contract.timestamp.protocol, "rfc3161");
   assert.equal(contract.timestamp.url, "http://timestamp.acs.microsoft.com/");
+  assert.deepEqual(contract.batcave_owned_files, [
+    "batcave-collector-service.exe",
+    "batcave-monitor-cli.exe",
+    "batcave-monitor.exe",
+    "uninstall.exe",
+  ]);
   assert.deepEqual(contract.upstream_files, [webViewException.name]);
   assert.deepEqual(contract.upstream_primary_signature_exception, webViewException);
 });
@@ -436,7 +478,7 @@ test("keeps optional Artifact Signing isolated and preserves its byte order", ()
   const signingContract = json("scripts/windows-signing/artifact-signing-contract.v1.json");
 
   assert.equal(normalConfig.bundle.windows.nsis.compression, "none");
-  assert.equal(normalConfig.bundle.windows.webviewInstallMode.type, "offlineInstaller");
+  assert.equal(normalConfig.bundle.windows.webviewInstallMode.type, "embedBootstrapper");
   assert.equal(normalConfig.bundle.windows.signCommand, undefined);
   assert.equal(releaseConfig.bundle.createUpdaterArtifacts, false);
   assert.match(releaseConfig.bundle.windows.signCommand, /windows\/sign-artifact\.ps1/u);
@@ -479,7 +521,7 @@ test("keeps optional Artifact Signing isolated and preserves its byte order", ()
   assert.match(builder, /Byte-tampered installer unexpectedly passed/u);
 });
 
-test("builds an immutable Store receipt from the exact signed installer", () => {
+test("limits Store receipts to signed offline installers with preserved Microsoft WebView2 evidence", () => {
   const listing = validateWindowsStoreListing(json("docs/store/windows-listing.v1.json"));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "batcave-store-preflight-"));
   try {
@@ -504,7 +546,34 @@ test("builds an immutable Store receipt from the exact signed installer", () => 
         },
       ],
     };
-    const receipt = buildWindowsStorePreflightReceipt(listing, tag, installer, inventory);
+    const preflight = () => buildWindowsStorePreflightReceipt(listing, tag, installer, inventory);
+    assert.throws(preflight, /offline WebView2 installer/u);
+    const webView = {
+      name: "MicrosoftEdgeWebView2RuntimeInstaller.exe",
+      disposition: "upstream_preserved",
+      sha256: `sha256:${"b".repeat(64)}`,
+      original_sha256: null,
+      publisher_subject: "CN=Microsoft Corporation",
+      certificate_sha256: `sha256:${"c".repeat(64)}`,
+      rfc3161_timestamp_utc: "2026-07-19T18:00:00Z",
+      timestamp_certificate_sha256: `sha256:${"d".repeat(64)}`,
+      authenticode_status: "valid",
+    };
+    for (const invalid of [
+      { name: webViewException.name },
+      { disposition: "batcave_signed" },
+      { publisher_subject: "CN=Microsoft Corporation Other" },
+      { authenticode_status: "not_signed" },
+      { sha256: null },
+    ]) {
+      inventory.files.push({ ...webView, ...invalid });
+      assert.throws(preflight, /offline WebView2 installer/u);
+      inventory.files.pop();
+    }
+    inventory.files.push(webView, { ...webView, name: webViewException.name });
+    assert.throws(preflight, /offline WebView2 installer/u);
+    inventory.files.pop();
+    const receipt = preflight();
     assert.equal(
       receipt.package.url,
       `https://github.com/TheGreenCedar/BatCave/releases/download/v9.9.9-rc.1/${name}`,
