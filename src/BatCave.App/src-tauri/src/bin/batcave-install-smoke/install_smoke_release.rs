@@ -1726,6 +1726,12 @@ mod tests {
     const TAG: &str = "v0.3.0";
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 
+    #[test]
+    fn published_attestation_verification_has_a_crypto_provider() {
+        // FixtureTrust bypasses the signature operation used by the public release check.
+        assert!(sigstore_verify::crypto::try_default_provider().is_some());
+    }
+
     struct FixtureSource {
         releases: RefCell<Vec<ReleaseReadback>>,
         release_calls: Cell<usize>,
