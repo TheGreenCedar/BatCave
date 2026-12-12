@@ -24,7 +24,6 @@ import {
   processActivitySummary,
   groupActivitySummary,
   processBytesLabel,
-  processFindingLabel,
   processPrivateMemoryValue,
   processTrustLabel,
   poolTagBytesValue,
@@ -703,10 +702,6 @@ test("Linux first-sample and denied Windows rows never publish placeholder CPU o
     ),
     "Unavailable",
   );
-  assert.equal(
-    processFindingLabel(deniedWindows, 0, 0, "Working set"),
-    "Some activity metrics are unavailable for this workload.",
-  );
   assert.equal(processActivityLabel(deniedWindows, 0, 0), "Unavailable");
 });
 
@@ -741,10 +736,6 @@ test("missing per-process metric quality never turns a placeholder zero into a m
   assert.deepEqual(nextProcessMetricHistory([12], 0, unknown.quality?.cpu, 30), []);
   assert.deepEqual(nextProcessMetricHistory([50], 0, unknown.quality?.memory, 30), []);
   assert.deepEqual(nextProcessMetricHistory([8], 0, unknown.quality?.network, 30), []);
-  assert.equal(
-    processFindingLabel(unknown, 0, 0, "Working set"),
-    "Some activity metric quality was not reported for this workload.",
-  );
   assert.equal(processActivityLabel(unknown, 0, 0), "Quality not reported");
 });
 
@@ -874,10 +865,6 @@ test("native high network activity is never described as normal", () => {
 
   assert.equal(processActivityLabel(networked, 0, networkRate), "Network");
   assert.equal(processTrustLabel(networked), "Native");
-  assert.equal(
-    processFindingLabel(networked, 0, networkRate, "Working set"),
-    "Process network traffic is 100 MB/s.",
-  );
 });
 
 test("one unavailable process metric keeps useful activity partial", () => {

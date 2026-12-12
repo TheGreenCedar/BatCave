@@ -135,7 +135,7 @@ fn themed_icon(source: &Image<'_>, theme: AppTheme) -> Image<'static> {
     let width = source.width() as usize;
     let should_mask = source.width().min(source.height()) >= 16;
 
-    for (index, pixel) in rgba.chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         if should_mask {
             let coverage = rounded_icon_coverage(
                 source.width(),

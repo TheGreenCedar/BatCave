@@ -46,7 +46,7 @@ On Windows, macOS and Linux AppImage, open **Settings → Updates → Check now*
 
 ## Run from source
 
-Use Node.js 24 and the Rust version in [rust-toolchain.toml](rust-toolchain.toml). On macOS, use Apple Silicon with Xcode Command Line Tools.
+Use Node.js 26 and the Rust version in [rust-toolchain.toml](rust-toolchain.toml). On macOS, use Apple Silicon with Xcode Command Line Tools.
 
 ### macOS or Linux
 
@@ -93,7 +93,7 @@ For layout work with deterministic sample data, use `bash scripts/run-dev.sh --w
 
 ## Local data
 
-BatCave keeps settings, cache, and logs on your machine. It has no analytics, telemetry upload, remote logging, or background update checks. Use **Check now** in Settings to check for a release. Optional local AI models require a separate download action on Windows and Linux.
+BatCave keeps settings, cache, and logs on your machine. It has no analytics, telemetry upload, remote logging, or background update checks. Use **Check now** in Settings to check for a release.
 
 Local state lives in the following directories.
 

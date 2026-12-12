@@ -139,49 +139,6 @@ export function nextProcessMetricHistory(
   return [...points, nextValue].slice(-Math.max(1, maxPoints));
 }
 
-function observationQualifier(quality: MetricQualityInfo | undefined): string {
-  return quality?.quality === "partial" ? " (partial: some sources didn't report)" : "";
-}
-
-export function processFindingLabel(
-  process: ProcessSample,
-  readWriteIoRate: number,
-  networkRate: number,
-  memoryLabel: string,
-): string {
-  if (processMetricIsPublishable(process.quality?.cpu) && process.cpu_percent >= 30) {
-    return `CPU usage is ${formatPercent(process.cpu_percent)} of one logical core${observationQualifier(process.quality?.cpu)}.`;
-  }
-  if (
-    processMetricIsPublishable(process.quality?.memory) &&
-    process.memory_bytes >= 900 * 1024 * 1024
-  ) {
-    return `${memoryLabel} is ${formatBytes(process.memory_bytes)}${observationQualifier(process.quality?.memory)}.`;
-  }
-  if (processMetricIsPublishable(process.quality?.io) && readWriteIoRate >= 500 * 1024) {
-    return `Read/write I/O is ${formatRate(readWriteIoRate)}${observationQualifier(process.quality?.io)}.`;
-  }
-  if (processMetricIsPublishable(process.quality?.network) && networkRate >= 1024 * 1024) {
-    return `Process network traffic is ${formatRate(networkRate)}${observationQualifier(process.quality?.network)}.`;
-  }
-  const activityQuality = [
-    process.quality?.cpu,
-    process.quality?.memory,
-    process.quality?.io,
-    process.quality?.network,
-  ];
-  if (activityQuality.some((quality) => quality?.quality === "held")) {
-    return "Activity metrics are pending for this workload.";
-  }
-  if (activityQuality.some((quality) => quality?.quality === "unavailable")) {
-    return "Some activity metrics are unavailable for this workload.";
-  }
-  if (activityQuality.some((quality) => quality === undefined)) {
-    return "Some activity metric quality was not reported for this workload.";
-  }
-  return "Activity measurements are available for this sample.";
-}
-
 export function processActivityLabel(
   process: ProcessSample,
   readWriteIoRate: number,

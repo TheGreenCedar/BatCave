@@ -1,5 +1,7 @@
 #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
 compile_error!("BatCave supports macOS on Apple Silicon only.");
+#[cfg(all(any(windows, target_os = "linux"), not(target_arch = "x86_64")))]
+compile_error!("BatCave supports Windows and Linux on x86_64 only.");
 
 mod app_icon;
 mod atomic_json;
@@ -25,7 +27,6 @@ mod macos_network;
 mod macos_process;
 #[cfg(target_os = "macos")]
 mod macos_system;
-mod narratives;
 #[cfg(any(windows, target_os = "linux", target_os = "macos", test))]
 mod network_attribution;
 mod persistence;
@@ -57,10 +58,6 @@ mod workload_history;
 mod workload_identity;
 
 use contracts::{ProcessFocusMode, RuntimeQuery, SortColumn, SortDirection};
-use narratives::{
-    NarrativeFactPacket, NarrativeGenerationResponse, NarrativeModelStatus, NarrativePreferences,
-    NarrativeRequest, NarrativeState,
-};
 use protocol::{
     ProcessFocusModeV4, ProtocolEnvelope, RuntimeQueryInputV4, RuntimeUiPreferencesV4,
     SortColumnV4, SortDirectionV4,
@@ -100,25 +97,25 @@ struct MachineInfo {
     os: Option<String>,
     processor: Option<String>,
     physical_cores: Option<usize>,
-    logical_cores: usize,
-    boot_time_s: u64,
+    logical_cores: Option<usize>,
+    boot_time_s: Option<u64>,
 }
 
 #[tauri::command(async)]
 fn get_machine_info() -> MachineInfo {
-    use sysinfo::{CpuRefreshKind, System};
-    let mut system = System::new();
-    system.refresh_cpu_list(CpuRefreshKind::nothing());
+    use sysinfo::{CpuRefreshKind, RefreshKind, System};
+    let system =
+        System::new_with_specifics(RefreshKind::nothing().with_cpu(CpuRefreshKind::nothing()));
+    let cpus = system.as_ref().map(System::cpus).unwrap_or_default();
     MachineInfo {
-        os: System::long_os_version(),
-        processor: system
-            .cpus()
+        os: System::long_os_version().ok(),
+        processor: cpus
             .first()
             .map(|cpu| cpu.brand().trim().to_owned())
             .filter(|brand| !brand.is_empty()),
-        physical_cores: System::physical_core_count(),
-        logical_cores: system.cpus().len(),
-        boot_time_s: System::boot_time(),
+        physical_cores: System::physical_core_count().ok(),
+        logical_cores: (!cpus.is_empty()).then_some(cpus.len()),
+        boot_time_s: System::boot_time().ok(),
     }
 }
 
@@ -163,10 +160,9 @@ fn desktop_probe_enabled(state: tauri::State<'_, desktop_probe::DesktopProbe>) -
 #[tauri::command]
 fn record_desktop_probe(
     state: tauri::State<'_, desktop_probe::DesktopProbe>,
-    narrative: tauri::State<'_, NarrativeState>,
     observation: desktop_probe::Observation,
 ) -> Result<(), String> {
-    state.record(observation, narrative.preferences().enhanced_narratives)
+    state.record(observation)
 }
 
 #[tauri::command(async)]
@@ -273,71 +269,6 @@ fn sync_app_appearance(app: AppHandle, theme: String) -> Result<(), String> {
     app_icon::sync(&app, &theme)
 }
 
-#[tauri::command(async)]
-fn get_narrative_preferences(
-    state: tauri::State<'_, NarrativeState>,
-) -> Result<NarrativePreferences, String> {
-    Ok(state.preferences())
-}
-
-#[tauri::command(async)]
-fn set_enhanced_narratives(
-    state: tauri::State<'_, NarrativeState>,
-    enabled: bool,
-) -> Result<NarrativePreferences, String> {
-    state.set_enhanced_narratives(enabled)
-}
-
-#[tauri::command(async)]
-fn get_narrative_capability(
-    state: tauri::State<'_, NarrativeState>,
-) -> Result<NarrativeModelStatus, String> {
-    Ok(state.capability())
-}
-
-#[tauri::command(async)]
-fn get_narrative_fact_digest(
-    state: tauri::State<'_, NarrativeState>,
-    facts: NarrativeFactPacket,
-) -> Result<String, String> {
-    state.fact_digest(&facts)
-}
-
-#[tauri::command]
-async fn generate_narrative(
-    state: tauri::State<'_, NarrativeState>,
-    request: NarrativeRequest,
-    facts: NarrativeFactPacket,
-) -> Result<NarrativeGenerationResponse, String> {
-    let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || state.generate(request, facts))
-        .await
-        .map_err(|_| "narrative_generation_task_failed".to_string())?
-}
-
-#[tauri::command(async)]
-fn cancel_narrative_generation(state: tauri::State<'_, NarrativeState>) -> Result<(), String> {
-    state.cancel_generation();
-    Ok(())
-}
-
-#[tauri::command]
-async fn download_narrative_model(
-    state: tauri::State<'_, NarrativeState>,
-) -> Result<NarrativeModelStatus, String> {
-    let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || state.download_model())
-        .await
-        .map_err(|_| "narrative_model_download_task_failed".to_string())
-}
-
-#[tauri::command(async)]
-fn cancel_narrative_model_download(
-    state: tauri::State<'_, NarrativeState>,
-) -> Result<NarrativeModelStatus, String> {
-    Ok(state.cancel_model_download())
-}
-
 fn validate_process_icon_request(
     exe: &str,
     mut has_process_exe: impl FnMut(&str) -> Result<bool, String>,
@@ -370,14 +301,7 @@ pub fn run() -> Result<(), String> {
             if !app.manage(state) {
                 return Err(std::io::Error::other("runtime_state_already_managed").into());
             }
-            let narrative_resource_dir = app.path().resource_dir().ok();
-            let narrative = NarrativeState::new(narrative_resource_dir);
-            app.manage(
-                desktop_probe::DesktopProbe::from_env(&narrative).map_err(std::io::Error::other)?,
-            );
-            if !app.manage(narrative) {
-                return Err(std::io::Error::other("narrative_state_already_managed").into());
-            }
+            app.manage(desktop_probe::DesktopProbe::from_env().map_err(std::io::Error::other)?);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -397,20 +321,11 @@ pub fn run() -> Result<(), String> {
             set_ui_preferences,
             get_process_icons,
             sync_app_appearance,
-            get_narrative_preferences,
-            set_enhanced_narratives,
-            get_narrative_capability,
-            get_narrative_fact_digest,
-            generate_narrative,
-            cancel_narrative_generation,
-            download_narrative_model,
-            cancel_narrative_model_download
         ])
         .build(tauri::generate_context!())
         .map_err(|error| format!("desktop_runtime_build_failed:{error}"))?;
     app.run(|app_handle, event| {
         if matches!(event, tauri::RunEvent::Exit) {
-            app_handle.state::<NarrativeState>().shutdown();
             if let Err(error) = app_handle.state::<RuntimeState>().shutdown() {
                 eprintln!("runtime_shutdown_failed:{error}");
             }

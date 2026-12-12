@@ -200,7 +200,13 @@ test("rejects mutable action references in every checked-in workflow", () => {
 
 test("keeps validation toolchains, cache writers, and Linux package transport bounded", () => {
   assert.match(validationWorkflow, /^  workflow_dispatch:$/m);
-  assert.equal(validationWorkflow.match(/toolchain: 1\.97\.1/g)?.length, 2);
+  const toolchain = fs.readFileSync(path.join(ROOT, "rust-toolchain.toml"), "utf8");
+  const channel = toolchain.match(/^channel = "(\d+\.\d+\.\d+)"$/m)?.[1];
+  assert.ok(channel);
+  assert.deepEqual(
+    [...validationWorkflow.matchAll(/^ +toolchain: (\S+)$/gm)].map((match) => match[1]),
+    [channel, channel],
+  );
   assert.equal(
     validationWorkflow.match(
       /shared-key: batcave-validation-\$\{\{ runner\.os \}\}-\$\{\{ runner\.arch \}\}/g,

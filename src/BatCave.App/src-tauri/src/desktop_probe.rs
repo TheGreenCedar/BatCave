@@ -53,7 +53,7 @@ impl Observation {
     }
 }
 
-type RecordedObservation = (f64, Observation, bool);
+type RecordedObservation = (f64, Observation);
 type Admission = Arc<Mutex<Option<SyncSender<RecordedObservation>>>>;
 
 struct Session {
@@ -68,7 +68,7 @@ pub(crate) struct DesktopProbe {
 }
 
 impl DesktopProbe {
-    pub(crate) fn from_env(narrative: &crate::narratives::NarrativeState) -> Result<Self, String> {
+    pub(crate) fn from_env() -> Result<Self, String> {
         let Some(path) = std::env::var_os("BATCAVE_DESKTOP_PROBE_PATH") else {
             return Ok(Self::default());
         };
@@ -88,18 +88,16 @@ impl DesktopProbe {
             .as_secs_f64()
             * 1000.0;
         let header = serde_json::json!({
-            "kind": "header", "schema_version": 1, "pid": std::process::id(),
+            "kind": "header", "schema_version": 2, "pid": std::process::id(),
             "release_identity": crate::protocol::release_identity(),
             "started_at_unix_ms": started_at_unix_ms,
-            "narrative_preferences_path": narrative.preferences_path(),
-            "enhanced_narratives": narrative.preferences().enhanced_narratives,
             "warmup_seconds": WARMUP_SECONDS, "measurement_seconds": MEASUREMENT_SECONDS,
             "interaction_boundary": "trusted_dom_event_to_second_animation_frame",
             "publication_boundary": "runtime_publication_to_renderer_second_animation_frame"
         });
         writeln!(file, "{header}")
             .map_err(|error| format!("desktop_probe_header_failed:{error}"))?;
-        let (sender, receiver) = mpsc::sync_channel::<(f64, Observation, bool)>(256);
+        let (sender, receiver) = mpsc::sync_channel::<RecordedObservation>(256);
         let sender = Arc::new(Mutex::new(Some(sender)));
         let worker_sender = sender.clone();
         let rejected = Arc::new(AtomicUsize::new(0));
@@ -133,11 +131,7 @@ impl DesktopProbe {
         })
     }
 
-    pub(crate) fn record(
-        &self,
-        observation: Observation,
-        enhanced_narratives: bool,
-    ) -> Result<(), String> {
+    pub(crate) fn record(&self, observation: Observation) -> Result<(), String> {
         if !self.enabled() {
             return Ok(());
         }
@@ -160,7 +154,6 @@ impl DesktopProbe {
             .try_send((
                 session.started.elapsed().as_secs_f64() * 1000.0,
                 observation,
-                enhanced_narratives,
             ))
             .map_err(|_| {
                 session.rejected.fetch_add(1, Ordering::Relaxed);
@@ -181,14 +174,14 @@ fn record_window(
     let mut events = 0;
     let mut write_failed = false;
     {
-        let mut record = |(elapsed_ms, observation, enhanced_narratives): RecordedObservation| {
+        let mut record = |(elapsed_ms, observation): RecordedObservation| {
             events += 1;
             if events > MAX_EVENTS {
                 rejected.fetch_add(1, Ordering::Relaxed);
                 return true;
             }
             let line = serde_json::json!({"kind":"observation", "elapsed_ms":elapsed_ms,
-                "observation":observation, "enhanced_narratives":enhanced_narratives});
+                "observation":observation});
             writeln!(writer, "{line}").is_ok()
         };
         loop {
@@ -232,7 +225,7 @@ mod tests {
         let (sender, receiver) = mpsc::sync_channel(3);
         for duration_ms in [5.0, 25.0, 999.0] {
             sender
-                .send((149_999.0, Observation::Interaction { duration_ms }, false))
+                .send((149_999.0, Observation::Interaction { duration_ms }))
                 .unwrap();
         }
         let admission = Arc::new(Mutex::new(Some(sender)));

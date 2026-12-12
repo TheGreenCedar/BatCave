@@ -133,7 +133,7 @@ try {
             exit $LASTEXITCODE
         }
 
-        $runtimeBuildArgs = @("build", "--manifest-path", $cargoManifest, "--bin", "batcave-collector-service")
+        $runtimeBuildArgs = @("build", "--manifest-path", $cargoManifest, "--features", "windows-service", "--bin", "batcave-collector-service")
         if (-not $BenchmarkGate.IsPresent) {
             $runtimeBuildArgs += @("--bin", "batcave-monitor-cli")
         }
@@ -204,7 +204,7 @@ try {
         }
 
         Run-Step "Generated release NSIS shortcut contract" {
-            npm run verify:windows-installer-generated -- "src-tauri/target/release/nsis/x64/installer.nsi"
+            npm run verify:windows-installer-generated -- "src-tauri/target/release/nsis/x64/installer.nsi" --probe-upgrade
         }
 
         $releaseExecutable = Join-Path $appRoot "src-tauri/target/release/batcave-monitor.exe"

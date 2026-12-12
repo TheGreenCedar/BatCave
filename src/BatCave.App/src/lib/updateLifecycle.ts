@@ -35,7 +35,7 @@ export async function closeUpdateResource(update: UpdateResource | null): Promis
   try {
     await update.close();
   } catch (error) {
-    // This exact error is tauri 2.11.5's ResourceTable::BadResourceId display.
+    // This exact error is tauri 2.13.0's ResourceTable::BadResourceId display.
     // It proves the handle is already absent. Other failures remain actionable.
     if (!invalidResourceId.test(errorMessage(error))) throw error;
   }

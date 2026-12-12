@@ -92,8 +92,9 @@
     </select>
     {#if current}
       <time id="history-time" datetime={new Date(current.sampled_at_ms).toISOString()}>{clock.format(current.sampled_at_ms)}</time>
-      <button class="live" aria-pressed={!frozen} onclick={live} disabled={!frozen}
-        aria-label={liveCollection ? "Live" : "Latest"}>{frozen ? (liveCollection ? "Go live" : "Latest") : liveCollection ? "Live" : "Paused"}</button>
+      <button class="live" aria-pressed={!frozen} onclick={live} disabled={!frozen}>
+        {frozen ? (liveCollection ? "Go live" : "Latest") : liveCollection ? "Live" : "Paused"}
+      </button>
     {/if}
   </header>
   {#if current}

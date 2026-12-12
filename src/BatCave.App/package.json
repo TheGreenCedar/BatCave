@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": "24.x"
+    "node": "26.x"
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420",
@@ -24,8 +24,6 @@
     "test:telemetry-history": "node --test src/lib/telemetryHistory.test.ts",
     "test:runtime-polling": "node --test src/lib/runtimePolling.test.ts",
     "test:tauri-bridge": "node --test src/lib/tauriBridge.test.ts",
-    "test:narratives": "node --test src/lib/narratives.test.ts",
-    "test:narrative-package": "node --test scripts/narrative-package-contract.test.mjs",
     "test:runtime-contract": "node --test scripts/runtime-contract.test.ts",
     "test:browser-fixture": "node --test scripts/browser-fixture.test.ts",
     "test:accessibility-fixtures": "node --test scripts/accessibility-fixtures.test.ts",
@@ -38,27 +36,27 @@
     "verify:windows-installer-generated": "node scripts/windows-installer-generated-contract.mjs",
     "benchmark:protocol-payload": "node scripts/protocol-payload-guardrail.ts",
     "verify": "npm run check && npm run format:check",
-    "check": "npm run test:postcss-security && npm run test:process-order && npm run test:process-icons && npm run test:presentation && npm run test:overview && npm run test:workload-inspection && npm run test:themes && npm run test:chart-motion && npm run test:telemetry-history && npm run test:runtime-polling && npm run test:tauri-bridge && npm run test:narratives && npm run test:narrative-package && npm run test:runtime-contract && npm run test:browser-fixture && npm run test:runtime-protocol && npm run test:protocol-payload && npm run test:update-lifecycle && npm run test:app-lifecycles && npm run test:windows-service-installer && npm run test:accessibility-fixtures && npm run smoke:bridge && npm run build && npm run typecheck && npm run lint",
+    "check": "npm run test:postcss-security && npm run test:process-order && npm run test:process-icons && npm run test:presentation && npm run test:overview && npm run test:workload-inspection && npm run test:themes && npm run test:chart-motion && npm run test:telemetry-history && npm run test:runtime-polling && npm run test:tauri-bridge && npm run test:runtime-contract && npm run test:browser-fixture && npm run test:runtime-protocol && npm run test:protocol-payload && npm run test:update-lifecycle && npm run test:app-lifecycles && npm run test:windows-service-installer && npm run test:accessibility-fixtures && npm run smoke:bridge && npm run build && npm run typecheck && npm run lint",
     "tauri": "tauri",
     "test:postcss-security": "node --test scripts/postcss-security.test.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.11.1",
-    "@tauri-apps/plugin-updater": "2.12.0",
-    "phosphor-svelte": "3.1.0"
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-updater": "2.14.1",
+    "phosphor-svelte": "3.1.1"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.13.0",
-    "@playwright/test": "1.63.0",
-    "@sveltejs/vite-plugin-svelte": "7.3.0",
-    "@tauri-apps/cli": "2.11.5",
-    "@types/node": "24.13.6",
-    "oxfmt": "0.70.0",
-    "oxlint": "1.85.0",
-    "postcss": "8.5.28",
-    "svelte": "5.57.1",
-    "svelte-check": "4.7.6",
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.0",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@tauri-apps/cli": "2.13.0",
+    "@types/node": "26.6.12",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "postcss": "8.5.35",
+    "svelte": "5.60.2",
+    "svelte-check": "4.8.0",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vite": "8.3.3"
+    "vite": "8.4.2"
   }
 }

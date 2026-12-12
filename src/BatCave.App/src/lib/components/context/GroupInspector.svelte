@@ -47,13 +47,14 @@
   {#each rows as member, index (member.detail.workload_id)}
     {@const process = member.detail.process}
     <button type="button" class="member" data-member-id={member.detail.workload_id}
-      aria-label={"Inspect "+process.name+", PID "+process.pid} aria-describedby={"member-metrics-"+index}
+      aria-describedby={"member-metrics-"+index}
       onclick={() => onInspectMember(member.detail.workload_id)}>
       <span class="member-identity">
+        <span class="visually-hidden">Inspect </span>
         <strong title={process.exe || process.name}>{process.name}</strong>
         <small>PID {process.pid}</small>
       </span>
-      <span class="member-metrics" id={"member-metrics-"+index}>
+      <span class="member-metrics" aria-hidden="true" id={"member-metrics-"+index}>
         {#each resources as [key, label] (key)}
           {@const reading = workloadReading(member, key)}
           {@const quality = process.quality?.[key]?.quality}

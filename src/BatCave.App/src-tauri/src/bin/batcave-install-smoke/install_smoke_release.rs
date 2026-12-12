@@ -7,7 +7,7 @@ use sigstore_verify::trust_root::{
     SigstoreInstance, TrustedRoot, SIGSTORE_PRODUCTION_TRUSTED_ROOT,
 };
 use sigstore_verify::types::{Bundle, Sha256Hash, SignatureContent};
-use sigstore_verify::{verify, VerificationPolicy};
+use sigstore_verify::{verify, IdentityMatcher, VerificationPolicy};
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(target_os = "linux")]
 use std::ffi::CString;
@@ -1406,9 +1406,10 @@ impl AttestationTrust for SigstoreTrust {
             .ok_or(Failure::AttestationRejected)?;
         let root = TrustedRoot::from_json(SIGSTORE_PRODUCTION_TRUSTED_ROOT)
             .map_err(|_| Failure::AttestationRejected)?;
-        let policy = VerificationPolicy::default()
-            .require_identity(WORKFLOW_IDENTITY)
-            .require_issuer(ACTIONS_ISSUER);
+        let policy = VerificationPolicy::new(
+            IdentityMatcher::Uri(WORKFLOW_IDENTITY.into()),
+            ACTIONS_ISSUER,
+        );
         verify(
             Sha256Hash::from_hex(digest).map_err(|_| Failure::AttestationRejected)?,
             &bundle,
@@ -1446,9 +1447,11 @@ impl AttestationTrust for SigstoreTrust {
         validate_release_statement(&statement, tag, commit, release)?;
         let root = TrustedRoot::from_embedded(SigstoreInstance::GitHub)
             .map_err(|_| Failure::AttestationRejected)?;
-        let policy = VerificationPolicy::default()
-            .require_identity(RELEASE_IDENTITY)
-            .skip_tlog()
+        // GitHub signs release statements with its own CA and timestamp service.
+        // These certificates have a URI identity and no Actions issuer or public log.
+        let policy = VerificationPolicy::any_identity()
+            .require_identity(IdentityMatcher::Uri(RELEASE_IDENTITY.into()))
+            .skip_tlog_unsafe()
             .skip_sct();
         verify(
             Sha256Hash::from_hex(&digest_value(selected_digest)?)
@@ -1722,6 +1725,12 @@ mod tests {
 
     const TAG: &str = "v0.3.0";
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    #[test]
+    fn published_attestation_verification_has_a_crypto_provider() {
+        // FixtureTrust bypasses the signature operation used by the public release check.
+        assert!(sigstore_verify::crypto::try_default_provider().is_some());
+    }
 
     struct FixtureSource {
         releases: RefCell<Vec<ReleaseReadback>>,

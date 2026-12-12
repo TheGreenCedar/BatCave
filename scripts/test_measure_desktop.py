@@ -17,19 +17,18 @@ SPEC.loader.exec_module(M)
 
 
 def header():
-    return {"kind": "header", "schema_version": 1, "pid": 10, "warmup_seconds": 30,
+    return {"kind": "header", "schema_version": 2, "pid": 10, "warmup_seconds": 30,
             "measurement_seconds": 120, "started_at_unix_ms": 1000,
             "release_identity": {"app_version": "0.2.0", "source_commit_sha": None},
-            "enhanced_narratives": False,
             "publication_boundary": "runtime_publication_to_renderer_second_animation_frame",
             "interaction_boundary": "trusted_dom_event_to_second_animation_frame"}
 
 
 def observations():
-    rows = [{"kind": "observation", "elapsed_ms": 30_000 + index * 1000, "enhanced_narratives": False,
+    rows = [{"kind": "observation", "elapsed_ms": 30_000 + index * 1000,
              "observation": {"kind": "publication", "publication_seq": index + 1,
                              "age_ms": 50, "process_count": 500, "interval_ms": 1000}} for index in range(120)]
-    rows.extend({"kind": "observation", "elapsed_ms": 40_000 + index * 1000, "enhanced_narratives": False,
+    rows.extend({"kind": "observation", "elapsed_ms": 40_000 + index * 1000,
                  "observation": {"kind": "interaction", "duration_ms": 12}} for index in range(10))
     return sorted(rows, key=lambda row: row["elapsed_ms"])
 
@@ -62,13 +61,13 @@ class MacCoalitionTests(unittest.TestCase):
         self.assertEqual(result["tasks_exited_during_measurement"], 1)
         self.assertTrue(result["coverage_errors"])
 
-    def test_stable_coalition_preserves_ai_off_budget_gate(self):
+    def test_stable_coalition_preserves_budget_gate(self):
         rows = coalition_samples()
         for row in rows:
             row["coalition"]["cpu_ticks"] //= 2
         resources = M.resource_metrics(rows)
-        report = {"errors": [], "ai_mode": "off", "platform": "darwin", "resources": resources,
-                  "renderer": M.renderer_metrics(header(), observations(), "off")}
+        report = {"errors": [], "platform": "darwin", "resources": resources,
+                  "renderer": M.renderer_metrics(observations())}
         M.finalize_report(report)
         self.assertTrue(report["passed"])
         self.assertTrue(resources["rss_coverage_complete"])
@@ -78,7 +77,7 @@ class MacCoalitionTests(unittest.TestCase):
     def test_cpu_is_retained_when_renderer_or_rss_evidence_is_incomplete(self):
         rows = coalition_samples()
         rows[-1]["coalition"].update(tasks_started=3, tasks_exited=1)
-        report = {"errors": ["renderer footer missing"], "ai_mode": "on", "platform": "darwin",
+        report = {"errors": ["renderer footer missing"], "platform": "darwin",
                   "resources": M.resource_metrics(rows)}
         M.finalize_report(report)
         self.assertFalse(report["passed"])
@@ -176,16 +175,15 @@ class MacCoalitionTests(unittest.TestCase):
         with self.assertRaises(M.Incomplete):
             collector.snapshot()
 
-    def test_ai_on_without_lifetime_coverage_cannot_pass(self):
-        for platform in ["darwin", "linux", "win32"]:
-            report = {"errors": [], "ai_mode": "on", "platform": platform,
-                      "resources": M.resource_metrics(native_samples()),
-                      "renderer": {"age_p95_ms": 20, "interaction_p95_ms": 20}}
-            M.finalize_report(report)
-            self.assertFalse(report["passed"])
-            self.assertTrue(report["incomplete"])
-            self.assertIsNone(report["gates"]["cpu"])
-            self.assertIsNone(report["gates"]["rss"])
+    def test_mac_without_lifetime_coverage_cannot_pass(self):
+        report = {"errors": [], "platform": "darwin",
+                  "resources": M.resource_metrics(native_samples()),
+                  "renderer": {"age_p95_ms": 20, "interaction_p95_ms": 20}}
+        M.finalize_report(report)
+        self.assertFalse(report["passed"])
+        self.assertTrue(report["incomplete"])
+        self.assertIsNone(report["gates"]["cpu"])
+        self.assertIsNone(report["gates"]["rss"])
 
     def test_zero_delta_cpu_is_valid_but_zero_or_nonmonotonic_lifetime_counters_are_not(self):
         rows = coalition_samples()
@@ -216,8 +214,8 @@ class MacCoalitionTests(unittest.TestCase):
             executable = root / "monitor"
             executable.write_bytes(b"fixture executable identity")
             trace = root / "probe.jsonl"
-            trace.write_text(json.dumps(header() | {"narrative_preferences_path": str(root / "missing-preferences.json")}) + "\n")
-            arguments = SimpleNamespace(pid=10, ai_mode="off", expected_executable=executable, probe_jsonl=trace)
+            trace.write_text(json.dumps(header()) + "\n")
+            arguments = SimpleNamespace(pid=10, expected_executable=executable, probe_jsonl=trace)
             clock = [1.5]
             def sleep(seconds):
                 clock[0] += seconds
@@ -317,7 +315,7 @@ class GateTests(unittest.TestCase):
                 M.resource_metrics(rows)
 
     def test_full_renderer_window_meets_count_and_latency_contract(self):
-        result = M.renderer_metrics(header(), observations(), "off")
+        result = M.renderer_metrics(observations())
         self.assertEqual(result["publication_samples"], 120)
         self.assertEqual(result["trusted_interactions"], 10)
         self.assertEqual(result["age_p95_ms"], 50)
@@ -327,21 +325,20 @@ class GateTests(unittest.TestCase):
             lambda rows: rows[0]["observation"].update(process_count=499),
             lambda rows: rows[0]["observation"].update(interval_ms=2000),
             lambda rows: rows[1]["observation"].update(publication_seq=1),
-            lambda rows: rows[0].update(enhanced_narratives=True),
             lambda rows: rows[0]["observation"].update(age_ms=float("nan")),
             lambda rows: rows.pop(11),  # removes one of the ten interactions
         ]:
             rows = observations()
             mutate(rows)
             with self.assertRaises(M.Incomplete):
-                M.renderer_metrics(header(), rows, "off")
+                M.renderer_metrics(rows)
 
     def test_latency_tail_is_not_hidden_by_average(self):
         rows = observations()
         publications = [row for row in rows if row["observation"]["kind"] == "publication"]
         for row in publications[-7:]:
             row["observation"]["age_ms"] = 3000
-        self.assertEqual(M.renderer_metrics(header(), rows, "off")["age_p95_ms"], 3000)
+        self.assertEqual(M.renderer_metrics(rows)["age_p95_ms"], 3000)
 
     def test_probe_requires_complete_bound_footer(self):
         footer = {"kind": "footer", "elapsed_ms": 150000, "rejected_events": 0, "write_failed": False}
@@ -356,23 +353,12 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(M.Incomplete):
             M.read_trace(io.BytesIO(json.dumps(header()).encode() + b"\n"), 10, True)
 
-    def test_ai_mode_is_read_from_preferences_and_missing_means_off_only(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "narrative-preferences.json"
-            self.assertFalse(M.preferences(path, "off")["enabled"])
-            with self.assertRaises(M.Incomplete):
-                M.preferences(path, "on")
-            path.write_text(json.dumps({"schema_version": 1, "enhanced_narratives": True}))
-            self.assertTrue(M.preferences(path, "on")["enabled"])
-            with self.assertRaises(M.Incomplete):
-                M.preferences(path, "off")
-
     def test_failed_run_writes_incomplete_output_and_never_overwrites_it(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             output = root / "report.json"
             arguments = ["measure-desktop.py", "--pid", "10", "--probe-jsonl", str(root / "probe.jsonl"),
-                         "--output", str(output), "--expected-executable", str(root / "absent-monitor"), "--ai-mode", "off"]
+                         "--output", str(output), "--expected-executable", str(root / "absent-monitor")]
             with patch.object(sys, "argv", arguments), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(M.main(), 1)
                 original = output.read_bytes()

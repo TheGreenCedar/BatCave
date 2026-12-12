@@ -64,9 +64,9 @@ pub struct TelemetrySampleProvenance {
 }
 
 pub struct TelemetryCollector {
-    system: System,
+    system: Result<System, sysinfo::Error>,
     #[cfg(not(target_os = "macos"))]
-    networks: Networks,
+    networks: Result<Networks, sysinfo::Error>,
     #[cfg(target_os = "linux")]
     linux_system: LinuxSystemCollector,
     #[cfg(target_os = "linux")]
@@ -168,24 +168,40 @@ impl TelemetryCollector {
         }
     }
 
+    fn refresh_sysinfo(&mut self) -> Result<(&System, SystemMetricsSnapshot), String> {
+        let system = self
+            .system
+            .as_mut()
+            .map_err(|error| format!("sysinfo_initialization_failed:{error}"))?;
+        system.refresh_specifics(sysinfo_refresh_kind());
+        // macOS sums the kernel interface counters directly; sysinfo's Networks
+        // refresh does a getifaddrs per interface per tick.
+        #[cfg(not(target_os = "macos"))]
+        let network_totals = self
+            .networks
+            .as_mut()
+            .map(|networks| {
+                networks.refresh(true);
+                summed_network_totals(networks)
+            })
+            .map_err(|error| &*error);
+        #[cfg(target_os = "macos")]
+        let network_totals = Ok((0, 0));
+        Ok((system, collect_sysinfo_system(system, network_totals)))
+    }
+
     #[cfg(not(target_os = "linux"))]
     fn collect_sysinfo_seeded(&mut self) -> Result<TelemetrySample, String> {
         let started = Instant::now();
         let mut warnings = Vec::new();
 
         let process_sample_started_ms = now_ms();
-        self.system.refresh_specifics(sysinfo_refresh_kind());
-        #[cfg(not(target_os = "macos"))]
-        self.networks.refresh(true);
-
-        let logical_cpu_percent = logical_cpu_percent(&self.system, &mut warnings);
-        // macOS sums the kernel interface counters directly; sysinfo's Networks
-        // refresh does a getifaddrs per interface per tick.
-        #[cfg(not(target_os = "macos"))]
-        let sysinfo_snapshot =
-            collect_sysinfo_system(&self.system, summed_network_totals(&self.networks));
-        #[cfg(target_os = "macos")]
-        let sysinfo_snapshot = collect_sysinfo_system(&self.system, (0, 0));
+        let (system, sysinfo_snapshot) = self.refresh_sysinfo()?;
+        if system.cpus().is_empty() {
+            warnings.push(
+                "logical_cpu_percent was empty; frontend will fall back to aggregate CPU.".into(),
+            );
+        }
 
         // macOS enumerates processes with libproc; sysinfo processes stay on Windows
         // and the generic fallback.
@@ -208,7 +224,7 @@ impl TelemetryCollector {
         };
         #[cfg(not(target_os = "macos"))]
         let mut processes = {
-            let sysinfo_processes = collect_sysinfo_processes(&self.system);
+            let sysinfo_processes = collect_sysinfo_processes(system);
             #[cfg(windows)]
             let sysinfo_cpu_by_generation = sysinfo_processes
                 .iter()
@@ -227,13 +243,8 @@ impl TelemetryCollector {
                 process_sample_started_ms,
             )?
         };
-        let mut system_snapshot = collect_system_snapshot(
-            sysinfo_snapshot,
-            &logical_cpu_percent,
-            &processes,
-            &mut warnings,
-            self,
-        )?;
+        let mut system_snapshot =
+            collect_system_snapshot(sysinfo_snapshot, &processes, &mut warnings, self)?;
         #[cfg(windows)]
         {
             let network_attribution = self.network_attribution_sample(&mut warnings);
@@ -286,38 +297,24 @@ impl TelemetryCollector {
         let process_result = self.linux_processes.collect();
         let system_result = self.linux_system.sample();
 
-        let needs_fallback = process_result.is_err() || system_result.is_err();
-        let (fallback_processes, fallback_system) = if needs_fallback {
-            self.system.refresh_specifics(sysinfo_refresh_kind());
-            self.networks.refresh(true);
-            (
-                Some(collect_sysinfo_processes(&self.system)),
-                Some(collect_sysinfo_system(
-                    &self.system,
-                    summed_network_totals(&self.networks),
-                )),
-            )
-        } else {
-            (None, None)
-        };
-
         let mut warnings = Vec::new();
-        let mut processes = match process_result {
-            Ok(processes) => processes,
-            Err(error) => {
-                warnings.push(format!(
-                    "linux_process_collector_failed:{error}; using sysinfo fallback"
-                ));
-                fallback_processes.unwrap_or_default()
-            }
-        };
-        let mut system = match system_result {
-            Ok(system) => system,
-            Err(error) => {
-                warnings.push(format!(
-                    "linux_system_collector_failed:{error}; using sysinfo fallback"
-                ));
-                fallback_system.expect("sysinfo fallback is collected after native failure")
+        let (mut processes, mut system) = match (process_result, system_result) {
+            (Ok(processes), Ok(system)) => (processes, system),
+            (processes, system) => {
+                let (sysinfo, fallback_system) = self.refresh_sysinfo()?;
+                let processes = processes.unwrap_or_else(|error| {
+                    warnings.push(format!(
+                        "linux_process_collector_failed:{error}; using sysinfo fallback"
+                    ));
+                    collect_sysinfo_processes(sysinfo)
+                });
+                let system = system.unwrap_or_else(|error| {
+                    warnings.push(format!(
+                        "linux_system_collector_failed:{error}; using sysinfo fallback"
+                    ));
+                    fallback_system
+                });
+                (processes, system)
             }
         };
         let network_attribution = self.linux_network_attribution_sample(&mut warnings);
@@ -410,7 +407,7 @@ fn metric_degrades_collector(quality: &MetricQualityInfo) -> bool {
 #[cfg(not(target_os = "macos"))]
 fn sysinfo_refresh_kind() -> RefreshKind {
     RefreshKind::nothing()
-        .with_cpu(CpuRefreshKind::nothing().with_cpu_usage())
+        .with_cpu(CpuRefreshKind::nothing().with_usage())
         .with_memory(MemoryRefreshKind::everything())
         .with_processes(
             ProcessRefreshKind::nothing()
@@ -427,7 +424,7 @@ fn sysinfo_refresh_kind() -> RefreshKind {
 #[cfg(target_os = "macos")]
 fn sysinfo_refresh_kind() -> RefreshKind {
     RefreshKind::nothing()
-        .with_cpu(CpuRefreshKind::nothing().with_cpu_usage())
+        .with_cpu(CpuRefreshKind::nothing().with_usage())
         .with_memory(MemoryRefreshKind::everything())
 }
 
@@ -521,7 +518,6 @@ fn collect_processes(
 #[cfg(not(target_os = "linux"))]
 fn collect_system_snapshot(
     sysinfo_snapshot: SystemMetricsSnapshot,
-    logical_cpu_percent: &[f64],
     processes: &[ProcessSample],
     warnings: &mut Vec<String>,
     collector: &mut TelemetryCollector,
@@ -533,7 +529,7 @@ fn collect_system_snapshot(
 
         match windows_system::sample_system(&mut collector.windows_network) {
             Ok(mut snapshot) => {
-                snapshot.logical_cpu_percent = logical_cpu_percent.to_vec();
+                snapshot.logical_cpu_percent = sysinfo_snapshot.logical_cpu_percent;
                 if let Some(load) = cpu_load {
                     snapshot.cpu_percent = load.cpu_percent;
                     snapshot.kernel_cpu_percent = load.kernel_cpu_percent;
@@ -574,7 +570,6 @@ fn collect_system_snapshot(
 
     #[cfg(target_os = "macos")]
     {
-        let _ = logical_cpu_percent;
         let mut snapshot = sysinfo_snapshot;
         collector.macos_system.enrich(&mut snapshot, processes);
         collector
@@ -585,7 +580,7 @@ fn collect_system_snapshot(
 
     #[cfg(all(not(windows), not(target_os = "linux"), not(target_os = "macos")))]
     {
-        let _ = (logical_cpu_percent, processes, warnings, collector);
+        let _ = (processes, warnings, collector);
         Ok(sysinfo_snapshot)
     }
 }
@@ -696,8 +691,27 @@ fn summed_network_totals(networks: &Networks) -> (u64, u64) {
         })
 }
 
-fn collect_sysinfo_system(system: &System, network_totals: (u64, u64)) -> SystemMetricsSnapshot {
-    let (network_received_total_bytes, network_transmitted_total_bytes) = network_totals;
+fn collect_sysinfo_system(
+    system: &System,
+    network_totals: Result<(u64, u64), &sysinfo::Error>,
+) -> SystemMetricsSnapshot {
+    let (network_received_total_bytes, network_transmitted_total_bytes, network_quality) =
+        match network_totals {
+            Ok((rx, tx)) => (
+                rx,
+                tx,
+                MetricQualityInfo::new(MetricQuality::Estimated, MetricSource::Sysinfo),
+            ),
+            Err(error) => (
+                0,
+                0,
+                MetricQualityInfo::new(MetricQuality::Unavailable, MetricSource::Sysinfo)
+                    .with_limitation(
+                        MetricLimitationCode::CollectorFailure,
+                        &format!("Network counters unavailable: {error}"),
+                    ),
+            ),
+        };
 
     SystemMetricsSnapshot {
         cpu_percent: round1(system.global_cpu_usage() as f64),
@@ -705,7 +719,7 @@ fn collect_sysinfo_system(system: &System, network_totals: (u64, u64)) -> System
         logical_cpu_percent: system
             .cpus()
             .iter()
-            .map(|cpu| round1(cpu.cpu_usage() as f64))
+            .map(|cpu| round1(cpu.usage() as f64))
             .collect(),
         memory_used_bytes: system.used_memory(),
         memory_total_bytes: system.total_memory(),
@@ -758,10 +772,7 @@ fn collect_sysinfo_system(system: &System, network_totals: (u64, u64)) -> System
                         "Physical-disk throughput is unavailable because the sysinfo fallback has no device-level rate source.",
                     ),
             ),
-            network: Some(MetricQualityInfo::new(
-                MetricQuality::Estimated,
-                MetricSource::Sysinfo,
-            )),
+            network: Some(network_quality),
         }),
     }
 }
@@ -858,21 +869,6 @@ fn process_network_quality_unavailable() -> MetricQualityInfo {
 #[cfg(not(target_os = "macos"))]
 fn process_io_seed_quality() -> MetricQualityInfo {
     MetricQualityInfo::new(MetricQuality::Estimated, MetricSource::Sysinfo)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn logical_cpu_percent(system: &System, warnings: &mut Vec<String>) -> Vec<f64> {
-    let values = system
-        .cpus()
-        .iter()
-        .map(|cpu| round1(cpu.cpu_usage() as f64))
-        .collect::<Vec<_>>();
-    if values.is_empty() {
-        warnings.push(
-            "logical_cpu_percent was empty; frontend will fall back to aggregate CPU.".into(),
-        );
-    }
-    values
 }
 
 #[cfg(windows)]
@@ -1179,7 +1175,7 @@ mod tests {
     #[test]
     fn isolated_process_probe_failure_stays_row_local() {
         let native = MetricQualityInfo::new(MetricQuality::Native, MetricSource::DirectApi);
-        let mut system = collect_sysinfo_system(&System::new(), (0, 0));
+        let mut system = collect_sysinfo_system(&System::new().unwrap(), Ok((0, 0)));
         system.quality = Some(SystemMetricQuality {
             cpu: Some(native.clone()),
             kernel_cpu: Some(native.clone()),
@@ -1211,12 +1207,42 @@ mod tests {
     }
 
     #[test]
+    fn sysinfo_network_failure_is_distinct_from_idle_counters() {
+        let system = System::new().unwrap();
+        let idle = collect_sysinfo_system(&system, Ok((0, 0)));
+        let failed = collect_sysinfo_system(&system, Err(&sysinfo::Error::Unsupported));
+        let idle_quality = idle.quality.unwrap();
+        let failed_quality = failed.quality.unwrap();
+        assert_eq!(
+            idle_quality.network.unwrap().quality,
+            MetricQuality::Estimated
+        );
+        let network = failed_quality.network.unwrap();
+        assert_eq!(network.quality, MetricQuality::Unavailable);
+        assert_eq!(
+            network.limitation_code,
+            Some(MetricLimitationCode::CollectorFailure)
+        );
+        assert_eq!(failed_quality.memory, idle_quality.memory);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn sysinfo_initialization_failure_reaches_the_sample_error_path() {
+        let mut collector = TelemetryCollector::new();
+        collector.system = Err(sysinfo::Error::Unsupported);
+        assert!(
+            matches!(collector.refresh_sysinfo(), Err(error) if error.contains("sysinfo_initialization_failed"))
+        );
+    }
+
+    #[test]
     fn sysinfo_fallback_marks_physical_disk_unavailable_for_native_collector_failures() {
-        let system = System::new();
+        let system = System::new().unwrap();
 
         // Windows and Linux both return this shared snapshot when their native system
         // collector fails, so a zero payload must never be presented as measured disk I/O.
-        let snapshot = collect_sysinfo_system(&system, (0, 0));
+        let snapshot = collect_sysinfo_system(&system, Ok((0, 0)));
         let disk = snapshot
             .quality
             .as_ref()

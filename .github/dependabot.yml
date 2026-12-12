@@ -21,7 +21,7 @@ updates:
       frontend-compatible:
         update-types: [minor, patch]
     ignore:
-      # Types track the Node 24 runtime; move majors together with the runtime.
+      # Types track the Node 26 runtime; move majors together with the runtime.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5

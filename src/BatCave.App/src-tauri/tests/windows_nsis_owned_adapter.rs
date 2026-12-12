@@ -349,7 +349,7 @@ fn delete_exact_leaf(
 }
 
 fn mark_delete(handle: HANDLE) -> Result<(), FailureKind> {
-    let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+    let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
     let ok = unsafe {
         SetFileInformationByHandle(
             handle,

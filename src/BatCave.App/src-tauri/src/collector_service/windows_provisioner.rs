@@ -1914,7 +1914,7 @@ mod native {
                 return Err(format!("{context}_identity_invalid"));
             }
         }
-        let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+        let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
         if unsafe {
             SetFileInformationByHandle(
                 file.raw(),
@@ -2234,7 +2234,7 @@ mod native {
             return Err("collector_service_legacy_cli_residue_untrusted".to_string());
         }
 
-        let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+        let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
         if unsafe {
             SetFileInformationByHandle(
                 file.raw(),
@@ -3856,8 +3856,11 @@ mod native {
             return Err("collector_service_app_path_key_path_invalid".to_string());
         }
         let wide = bytes[4..4 + name_bytes]
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .copied()
+            .map(u16::from_le_bytes)
             .collect::<Vec<_>>();
         String::from_utf16(&wide)
             .map_err(|_| "collector_service_app_path_key_path_invalid".to_string())
@@ -4283,8 +4286,11 @@ mod native {
             return Err("collector_service_proof_product_registry_default_invalid".to_string());
         }
         let wide = bytes
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .copied()
+            .map(u16::from_le_bytes)
             .collect::<Vec<_>>();
         let Some((&0, text)) = wide.split_last() else {
             return Err("collector_service_proof_product_registry_default_invalid".to_string());
@@ -4335,8 +4341,11 @@ mod native {
             return Err("collector_service_proof_product_registry_path_invalid".to_string());
         }
         let wide = bytes[4..4 + name_bytes]
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .copied()
+            .map(u16::from_le_bytes)
             .collect::<Vec<_>>();
         String::from_utf16(&wide)
             .map_err(|_| "collector_service_proof_product_registry_path_invalid".to_string())

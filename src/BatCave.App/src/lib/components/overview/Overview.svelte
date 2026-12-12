@@ -44,9 +44,7 @@
   export let resources: ResourceSummaryOption[] = [];
   export let leadingRows: ProcessViewRow[] = [];
   export let processIcons: ResolvedProcessIconCatalog = {};
-  export let leadingRow: ProcessViewRow | null = null;
   export let leadingValue: string | null = null;
-  export let leadingNarrativeGenerated = false;
   export let onInspectResource: () => void;
   export let onOpenDiagnostics: () => void;
   export let onSelectResource: (mode: DetailMode) => void;
@@ -68,7 +66,7 @@
   $: memoryAvailable = snapshot.system.memory_total_bytes > 0 &&
     metricPresentation(snapshot.system.quality?.memory, "live", sampled).canDisplay;
 
-  function uptime(bootSeconds: number | undefined, sampledMs: number | null): string {
+  function uptime(bootSeconds: number | null | undefined, sampledMs: number | null): string {
     if (!bootSeconds || sampledMs === null || sampledMs < bootSeconds * 1000) return "—";
     const minutes = Math.floor((sampledMs / 1000 - bootSeconds) / 60);
     const hours = Math.floor(minutes / 60);
@@ -148,18 +146,21 @@
         type="button"
         data-resource-mode={resource.mode}
         aria-pressed={active}
-        aria-label={`Select ${resource.label}. ${resource.value}. ${resource.statusLabel}`}
         aria-describedby={active ? "overview-summary" : undefined}
         title={active ? status.summary : undefined}
         onclick={() => onSelectResource(resource.mode)}
       >
         <span class="resource-card-label">
           <span class="resource-icon" style:color={resource.stroke}><Icon size={18} aria-hidden="true" /></span>
-          {resource.label}
+          <span class="visually-hidden">Select </span>{resource.label}
         </span>
         <span class="resource-card-value">
           <strong class:unavailable={resource.value === resource.shortStatusLabel}>{resource.value}</strong>
-          {#if resourceQualityVisible(resource)}<small>{resource.shortStatusLabel}</small>{/if}
+          {#if resourceQualityVisible(resource)}
+            <small>{resource.shortStatusLabel}</small>
+          {:else if resource.value !== resource.statusLabel}
+            <span class="visually-hidden">{resource.statusLabel}</span>
+          {/if}
         </span>
         <span class="resource-card-chart">
           <MiniChart points={visibleSamples} {pollIntervalMs} metric={resource.mode} max={maximum} stroke={resource.stroke} />
@@ -236,13 +237,7 @@
         {/each}
       </div>
       <footer>
-        {#if leadingNarrativeGenerated && leadingRow}
-          <div class="overview-contributor">
-            <button type="button" onclick={() => leadingRow && onSelectWorkload(leadingRow.detail.workload_id)}>
-              {leadingValue} <small>· Local AI</small>
-            </button>
-          </div>
-        {:else if !leadingRow && status.primaryResource === "disk"}
+        {#if status.primaryResource === "disk"}
           <span class="overview-summary-note">{leadingValue}</span>
         {/if}
         <button type="button" onclick={onInspectResource}>

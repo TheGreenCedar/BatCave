@@ -360,8 +360,8 @@ fn icon_to_ico_bytes(icon: windows_sys::Win32::UI::WindowsAndMessaging::HICON) -
                 if got_bits == 0 {
                     None
                 } else {
-                    if pixels.chunks_exact(4).all(|pixel| pixel[3] == 0) {
-                        for pixel in pixels.chunks_exact_mut(4) {
+                    if pixels.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
+                        for pixel in pixels.as_chunks_mut::<4>().0 {
                             pixel[3] = 255;
                         }
                     }
@@ -458,7 +458,7 @@ mod tests {
     fn macos_bundle_icns_is_returned_as_png_data_url() {
         let mut family = icns::IconFamily::new();
         let mut image = icns::Image::new(icns::PixelFormat::RGBA, 128, 128);
-        for pixel in image.data_mut().chunks_exact_mut(4) {
+        for pixel in image.data_mut().as_chunks_mut::<4>().0 {
             pixel.copy_from_slice(&[0x72, 0xf1, 0xb8, 0xff]);
         }
         family.add_icon(&image).expect("ICNS icon encodes");

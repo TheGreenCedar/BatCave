@@ -3,9 +3,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$InputPath,
     [Parameter(Mandatory = $true)]
-    [string]$SignToolPath,
-    [Parameter(Mandatory = $true)]
-    [string]$ThirdPartyInputPath
+    [string]$SignToolPath
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,28 +17,10 @@ function Write-TestCheckpoint {
 if (-not $IsWindows) {
     throw "The deterministic Windows signing test profile runs only on Windows."
 }
-foreach ($required in @($InputPath, $SignToolPath, $ThirdPartyInputPath)) {
+foreach ($required in @($InputPath, $SignToolPath)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "The Windows signing test profile is missing a required file: $required"
     }
-}
-
-$contract = Get-Content -LiteralPath (
-    Join-Path $PSScriptRoot "windows-signing/artifact-signing-contract.v1.json"
-) -Raw | ConvertFrom-Json
-$thirdPartyContracts = @($contract.third_party_resigned_files)
-if ($thirdPartyContracts.Count -ne 1 -or
-    $thirdPartyContracts[0].name -cne [System.IO.Path]::GetFileName($ThirdPartyInputPath)) {
-    throw "The test profile requires the one declared third-party re-signing input."
-}
-$thirdPartySourceFileHash = Get-FileHash -LiteralPath $ThirdPartyInputPath -Algorithm SHA256
-$thirdPartySourceHash = $thirdPartySourceFileHash.Hash.ToLowerInvariant()
-if ($thirdPartySourceHash -cne $thirdPartyContracts[0].source_sha256) {
-    throw "The test profile received a different third-party source payload."
-}
-$thirdPartySourceSignature = Get-AuthenticodeSignature -LiteralPath $ThirdPartyInputPath
-if ($thirdPartySourceSignature.Status -ne [System.Management.Automation.SignatureStatus]::NotSigned) {
-    throw "The third-party test source must be the exact unsigned Foundry SDK payload."
 }
 
 $subject = "CN=BatCave Artifact Signing Test"
@@ -50,14 +30,12 @@ if (Test-Path -LiteralPath $testRoot) {
 }
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 $signedCopy = Join-Path $testRoot "batcave-signing-test.exe"
-$signedThirdPartyCopy = Join-Path $testRoot $thirdPartyContracts[0].name
 $tamperedCopy = Join-Path $testRoot "batcave-signing-test-tampered.exe"
 $certificate = $null
 
 try {
-    Write-TestCheckpoint "copying exact inputs"
+    Write-TestCheckpoint "copying BatCave input"
     Copy-Item -LiteralPath $InputPath -Destination $signedCopy
-    Copy-Item -LiteralPath $ThirdPartyInputPath -Destination $signedThirdPartyCopy
     Write-TestCheckpoint "creating test certificate"
     $certificate = New-SelfSignedCertificate `
         -Type Custom `
@@ -75,12 +53,6 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "The local Windows signing test profile failed with status $LASTEXITCODE."
     }
-    Write-TestCheckpoint "signing pinned third-party input"
-    & $SignToolPath sign /v /fd SHA256 /s My /sha1 $certificate.Thumbprint `
-        /d "BatCave third-party re-signing test profile" $signedThirdPartyCopy
-    if ($LASTEXITCODE -ne 0) {
-        throw "The third-party Windows re-signing test failed with status $LASTEXITCODE."
-    }
     Write-TestCheckpoint "checking PowerShell signature state"
     $signature = Get-AuthenticodeSignature -LiteralPath $signedCopy
     $allowedIntactStatuses = @(
@@ -93,27 +65,10 @@ try {
         $null -ne $signature.TimeStamperCertificate) {
         throw "The local test signature was not intact and intentionally untrusted."
     }
-    $thirdPartySignature = Get-AuthenticodeSignature -LiteralPath $signedThirdPartyCopy
-    if ($thirdPartySignature.Status -notin $allowedIntactStatuses -or
-        $null -eq $thirdPartySignature.SignerCertificate -or
-        $thirdPartySignature.SignerCertificate.Subject -cne $subject -or
-        $null -ne $thirdPartySignature.TimeStamperCertificate) {
-        throw "The third-party test signature was not intact and intentionally untrusted."
-    }
-    $signedThirdPartyFileHash = Get-FileHash -LiteralPath $signedThirdPartyCopy -Algorithm SHA256
-    $signedThirdPartyHash = $signedThirdPartyFileHash.Hash.ToLowerInvariant()
-    if ($signedThirdPartyHash -ceq $thirdPartySourceHash) {
-        throw "The third-party signing test did not change the exact unsigned source bytes."
-    }
     Write-TestCheckpoint "confirming SignTool does not trust the test certificate"
     & $SignToolPath verify /pa /all /v $signedCopy *> $null
     if ($LASTEXITCODE -eq 0) {
         throw "The isolated BatCave test signature unexpectedly passed trusted verification."
-    }
-    $global:LASTEXITCODE = 0
-    & $SignToolPath verify /pa /all /v $signedThirdPartyCopy *> $null
-    if ($LASTEXITCODE -eq 0) {
-        throw "The isolated third-party test signature unexpectedly passed trusted verification."
     }
     $global:LASTEXITCODE = 0
 
@@ -143,7 +98,7 @@ try {
         throw "The byte-tampered signing test fixture unexpectedly passed verification."
     }
     $global:LASTEXITCODE = 0
-    Write-Host "The isolated test profile re-signed only the pinned unsigned input and rejected tampered bytes."
+    Write-Host "The isolated test profile signed the BatCave fixture and rejected tampered bytes."
 } finally {
     Write-TestCheckpoint "cleaning certificate and fixtures"
     if ($null -ne $certificate) {

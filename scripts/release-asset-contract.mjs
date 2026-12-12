@@ -126,6 +126,19 @@ export function expectedReleaseAssetRoles(tag) {
   return Object.freeze({ tag, version, prerelease, roles: Object.freeze(roles) });
 }
 
+export function windowsSigningDispositions(tag) {
+  const { roles } = expectedReleaseAssetRoles(tag);
+  const asset = (role) => roles.find((candidate) => candidate.role === role).name;
+  return new Map([
+    [asset("Windows GUI executable"), "batcave_signed"],
+    [asset("Windows CLI executable"), "batcave_signed"],
+    ["batcave-collector-service.exe", "batcave_signed"],
+    [asset("Windows NSIS installer and updater payload"), "generated_signed"],
+    ["uninstall.exe", "generated_signed"],
+    ["MicrosoftEdgeWebView2RuntimeInstaller.exe", "upstream_preserved"],
+  ]);
+}
+
 function assetName(asset, owner) {
   const name = typeof asset === "string" ? asset : asset?.name;
   try {

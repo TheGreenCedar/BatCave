@@ -567,7 +567,7 @@ def read_trace(file, pid, complete):
         raise Incomplete("invalid probe JSONL") from error
     if any(not isinstance(row, dict) for row in rows):
         raise Incomplete("probe rows must be JSON objects")
-    if not rows or rows[0].get("kind") != "header" or rows[0].get("schema_version") != 1 or rows[0].get("pid") != pid:
+    if not rows or rows[0].get("kind") != "header" or rows[0].get("schema_version") != 2 or rows[0].get("pid") != pid:
         raise Incomplete("probe header does not bind requested PID")
     header = rows[0]
     if header.get("warmup_seconds") != 30 or header.get("measurement_seconds") != 120:
@@ -588,39 +588,13 @@ def read_trace(file, pid, complete):
     return header, rows[1:-1] if complete else []
 
 
-def preferences(path, mode):
-    try:
-        metadata = path.lstat()
-    except FileNotFoundError:
-        if mode == "off":
-            return {"enabled": False, "source": "missing_file_default"}
-        raise Incomplete("AI-on requested but preferences file is missing")
-    if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1 or metadata.st_size > 4096:
-        raise Incomplete("preferences are not a bounded regular file")
-    value = json.loads(path.read_bytes())
-    after = path.lstat()
-    if (metadata.st_dev, metadata.st_ino, metadata.st_size, metadata.st_mtime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
-        raise Incomplete("preferences changed while reading")
-    if value.get("schema_version") != 1 or type(value.get("enhanced_narratives")) is not bool:
-        raise Incomplete("preferences schema invalid")
-    enabled = value["enhanced_narratives"]
-    if enabled != (mode == "on"):
-        raise Incomplete("AI preference does not match --ai-mode")
-    return {"enabled": enabled, "source": "preferences_file"}
-
-
-def renderer_metrics(header, observations, mode):
-    wanted = mode == "on"
-    if header.get("enhanced_narratives") is not wanted:
-        raise Incomplete("probe initial AI mode mismatch")
+def renderer_metrics(observations):
     ages, interactions, times, counts, sequences = [], [], [], [], set()
     previous_seq = 0
     for row in observations:
         elapsed = finite_number(row.get("elapsed_ms"), "observation elapsed")
         if not WARMUP_MS <= elapsed <= END_MS:
             continue
-        if row.get("enhanced_narratives") is not wanted:
-            raise Incomplete("AI mode changed during measurement")
         observation = row.get("observation", {})
         if observation.get("kind") == "publication":
             sequence = observation.get("publication_seq")
@@ -760,7 +734,7 @@ def finalize_report(report):
     if resources:
         errors.extend(item for item in resources.get("coverage_errors", []) if item not in errors)
         lifetime_cpu = resources.get("cpu_coverage_complete") is True
-        if (report["platform"] == "darwin" or report["ai_mode"] == "on") and not lifetime_cpu:
+        if report["platform"] == "darwin" and not lifetime_cpu:
             errors.append("resource lifetime coverage unavailable; a whole-app resource pass is not established")
             cpu_covered = False
         report["resource_scope"] = (resources["cpu_scope"] + "; " + resources["rss_scope"] if lifetime_cpu else
@@ -784,8 +758,8 @@ def file_identity(file):
 
 
 def measure(args):
-    report = {"schema_version": 1, "passed": False, "incomplete": True, "errors": [],
-              "platform": sys.platform, "pid": args.pid, "ai_mode": args.ai_mode, "samples": [],
+    report = {"schema_version": 2, "passed": False, "incomplete": True, "errors": [],
+              "platform": sys.platform, "pid": args.pid, "samples": [],
               "interaction_scope": "trusted DOM event to second animation frame; does not prove asynchronous inspector completion",
               "resource_scope": "unavailable; no complete native resource measurement"}
     collector = None
@@ -803,13 +777,6 @@ def measure(args):
             identity = file_identity(trace)
             header, _ = read_trace(trace, args.pid, False)
             report["probe_header"] = header
-            preference_path = header.get("narrative_preferences_path")
-            if not isinstance(preference_path, str) or not Path(preference_path).is_absolute():
-                raise Incomplete("probe did not identify actual narrative preferences path")
-            preference_path = Path(preference_path)
-            report["ai_verification"] = preferences(preference_path, args.ai_mode)
-            if header.get("enhanced_narratives") is not (args.ai_mode == "on"):
-                raise Incomplete("host AI mode differs from requested mode")
             wall_anchor, mono_anchor = time.time(), time.monotonic()
             elapsed_start = wall_anchor * 1000 - header["started_at_unix_ms"]
             if not 0 <= elapsed_start < WARMUP_MS - 1000:
@@ -832,7 +799,6 @@ def measure(args):
                     raise Incomplete("wall clock changed; probe window alignment lost")
                 if file_identity(trace) != identity or os.stat(args.probe_jsonl, follow_symlinks=False).st_ino != identity[1]:
                     raise Incomplete("probe file was replaced")
-                preferences(preference_path, args.ai_mode)
                 sample = {"elapsed_ms": elapsed, "processes": [asdict(row) for row in owned]}
                 if isinstance(collector, MacCollector):
                     sample["coalition"] = collector.coalition_sample
@@ -848,7 +814,7 @@ def measure(args):
             final_header, observations = read_trace(trace, args.pid, True)
             if final_header != header:
                 raise Incomplete("probe header changed")
-            report["renderer"] = renderer_metrics(header, observations, args.ai_mode)
+            report["renderer"] = renderer_metrics(observations)
             if hashlib.sha256(expected.read_bytes()).hexdigest() != digest:
                 raise Incomplete("expected executable changed during measurement")
     except (Exception, KeyboardInterrupt) as error:
@@ -868,7 +834,6 @@ def main():
     parser.add_argument("--probe-jsonl", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--expected-executable", type=Path, required=True)
-    parser.add_argument("--ai-mode", choices=("off", "on"), required=True)
     args = parser.parse_args()
     if args.pid <= 0 or not all(path.is_absolute() for path in (args.probe_jsonl, args.output, args.expected_executable)):
         parser.error("PID must be positive and all paths must be absolute")

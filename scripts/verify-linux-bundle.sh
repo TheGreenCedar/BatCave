@@ -120,6 +120,11 @@ for directory, directories, files in os.walk(root, followlinks=False):
         files_seen += 1
         if files_seen > 20_000:
             raise SystemExit("extracted payload contains too many files")
+        # The host's Mesa drivers can require symbols missing from the build host's client.
+        if name == "libwayland-client.so.0":
+            raise SystemExit("Linux packages must use the host libwayland-client.so.0")
+        if name in {"batcave-collector-service", "batcave-verify-updater-signature"}:
+            raise SystemExit(f"Unexpected executable in Linux package: {name}")
         path = os.path.join(directory, name)
         metadata = os.lstat(path)
         if not stat.S_ISREG(metadata.st_mode):

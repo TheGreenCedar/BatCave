@@ -23,7 +23,7 @@ const webViewException = {
   signature_index: 0,
 };
 
-test("production builder preserves packaged signed GUI and Core bytes through updater verification", () => {
+test("production builder preserves packaged signed GUI bytes through updater verification", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "batcave-builder-order-"));
   try {
     const run = (missingExport, acceptTamper = false) => {
@@ -31,32 +31,18 @@ test("production builder preserves packaged signed GUI and Core bytes through up
       const scripts = path.join(fixture, "scripts");
       const tauri = path.join(fixture, "src/BatCave.App/src-tauri");
       const target = path.join(tauri, "target/release");
-      for (const directory of [path.join(scripts, "windows-signing"), path.join(tauri, "windows"), path.join(target, "bundle/nsis"), path.join(tauri, ".generated/foundry-native")]) {
+      for (const directory of [scripts, path.join(tauri, "windows"), path.join(target, "bundle/nsis")]) {
         fs.mkdirSync(directory, { recursive: true });
       }
       fs.copyFileSync(path.join(ROOT, "scripts/build-signed-windows-release.ps1"), path.join(scripts, "build-signed-windows-release.ps1"));
-      const contract = json("scripts/windows-signing/artifact-signing-contract.v1.json");
-      contract.third_party_resigned_files[0].source_sha256 = crypto.createHash("sha256").update("unsigned Core").digest("hex");
-      fs.writeFileSync(path.join(scripts, "windows-signing/artifact-signing-contract.v1.json"), JSON.stringify(contract));
       for (const name of ["batcave-monitor.exe", "batcave-monitor-cli.exe", "batcave-collector-service.exe"]) {
         fs.writeFileSync(path.join(target, name), `unsigned ${name}`);
-      }
-      for (const name of ["Microsoft.AI.Foundry.Local.Core.dll", "onnxruntime.dll", "onnxruntime-genai.dll"]) {
-        fs.writeFileSync(path.join(tauri, ".generated/foundry-native", name), name.startsWith("Microsoft") ? "unsigned Core" : "upstream signed");
       }
       fs.copyFileSync(path.join(ROOT, "src/BatCave.App/src-tauri/windows/sign-artifact.ps1"), path.join(tauri, "windows/sign-artifact.ps1"));
       fs.writeFileSync(path.join(scripts, "write-windows-signature-inventory.ps1"), `
 param([string]$Phase, [string[]]$Path, [string]$OutputPath, [string]$GeneratedInstallerScript)
 Add-Content -LiteralPath $env:TEST_EVENTS -Value ($Phase + '-inventory')
 $files = @($Path | ForEach-Object {
-    if ([IO.Path]::GetFileName($_) -eq 'Microsoft.AI.Foundry.Local.Core.dll') {
-        if ((Get-AuthenticodeSignature -LiteralPath $_).Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
-            throw 'Foundry Core lost its signed packaged bytes before final inventory.'
-        }
-        if ((Get-FileHash -LiteralPath $_).Hash -ne (Get-FileHash -LiteralPath (Join-Path $env:TEST_FIXTURE 'packaged-core.dll')).Hash) {
-            throw 'Foundry Core inventory source differs from the packaged file.'
-        }
-    }
     @{ name = [IO.Path]::GetFileName($_); sha256 = 'sha256:' + (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant() }
 })
 @{ files = $files } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $OutputPath
@@ -105,7 +91,6 @@ function npm {
         [IO.File]::WriteAllText($gui, $original.Replace('unsigned', 'nsis-patched'))
         & (Join-Path $tauri 'windows/sign-artifact.ps1') -Path $gui
         Copy-Item -LiteralPath $gui -Destination (Join-Path $env:TEST_FIXTURE 'packaged-gui.exe')
-        Copy-Item -LiteralPath (Join-Path $tauri '.generated/foundry-native/Microsoft.AI.Foundry.Local.Core.dll') -Destination (Join-Path $env:TEST_FIXTURE 'packaged-core.dll')
         if ($env:TEST_MISSING_EXPORT -ne 'true' -and $env:BATCAVE_SIGNED_GUI_EXPORT_PATH) {
             Copy-Item -LiteralPath $gui -Destination $env:BATCAVE_SIGNED_GUI_EXPORT_PATH
             Copy-Item -LiteralPath $env:BATCAVE_SIGNED_GUI_EXPORT_PATH -Destination (Join-Path $env:TEST_FIXTURE 'exported-gui.exe')
@@ -121,11 +106,7 @@ function npm {
 }
 function cargo {
     Add-Content -LiteralPath $env:TEST_EVENTS -Value ('cargo-' + $args[0])
-    # build.rs stages the unsigned SDK resource on both cargo build and cargo run.
     $tauri = Join-Path $env:TEST_FIXTURE 'src/BatCave.App/src-tauri'
-    $core = Join-Path $tauri '.generated/foundry-native/Microsoft.AI.Foundry.Local.Core.dll'
-    [IO.File]::WriteAllText($core, 'unsigned Core')
-    Remove-Item -LiteralPath ($core + '.signature-hash') -Force -ErrorAction SilentlyContinue
     if ($args[0] -eq 'build' -and $args -contains 'batcave-verify-updater-signature') {
         Copy-Item -LiteralPath (Join-Path $env:TEST_FIXTURE 'verifier-runtime') -Destination (Join-Path $tauri 'target/release/batcave-verify-updater-signature.exe')
     }
@@ -173,14 +154,12 @@ if (Test-Path -LiteralPath variable:\\LASTEXITCODE) { exit $LASTEXITCODE }
     assert.deepEqual(fs.readFileSync(path.join(complete.fixture, "exported-gui.exe")), packaged);
     assert.deepEqual(fs.readFileSync(path.join(complete.target, "batcave-monitor.exe")), packaged);
     const expectedDigest = `sha256:${crypto.createHash("sha256").update(packaged).digest("hex")}`;
-    const packagedCore = fs.readFileSync(path.join(complete.fixture, "packaged-core.dll"));
-    assert.equal(packagedCore.toString(), "unsigned Core|signed");
-    assert.deepEqual(fs.readFileSync(path.join(complete.fixture, "src/BatCave.App/src-tauri/.generated/foundry-native/Microsoft.AI.Foundry.Local.Core.dll")), packagedCore);
-    const coreDigest = `sha256:${crypto.createHash("sha256").update(packagedCore).digest("hex")}`;
     for (const phase of ["inner", "final"]) {
       const inventory = JSON.parse(fs.readFileSync(path.join(complete.fixture, `evidence/windows-signatures-${phase}.json`), "utf8"));
       assert.equal(inventory.files.find(({ name }) => name === "batcave-monitor.exe").sha256, expectedDigest);
-      assert.equal(inventory.files.find(({ name }) => name === "Microsoft.AI.Foundry.Local.Core.dll").sha256, coreDigest);
+      const expected = ["batcave-collector-service.exe", "batcave-monitor-cli.exe", "batcave-monitor.exe"];
+      if (phase === "final") expected.push("uninstall.exe", "BatCave Monitor_0.2.1-rc.1_x64-setup.exe");
+      assert.deepEqual(inventory.files.map(({ name }) => name).sort(), expected.sort());
     }
     assert.deepEqual(complete.events, ["cargo-build", "bundle", "inner-inventory", "updater-sign", "updater-verify", "final-inventory", "builder-returned"]);
     const receipt = JSON.parse(fs.readFileSync(path.join(complete.fixture, "evidence/windows-release-signing-receipt.json"), "utf8"));
@@ -203,15 +182,24 @@ test("production inventory binds the raw spaced NSIS installer to its canonical 
     const rawWebViewName = "MicrosoftEdgeWebView2RuntimeInstallerX64.exe";
     const names = [
       ...contract.batcave_owned_files,
-      ...contract.upstream_files.map((name) => name === "MicrosoftEdgeWebView2RuntimeInstaller.exe" ? rawWebViewName : name),
-      ...contract.third_party_resigned_files.map(({ name }) => name),
+      rawWebViewName,
       rawInstallerName,
     ];
     for (const name of names) fs.writeFileSync(path.join(root, name), `fixture bytes for ${name}`);
     const inputs = path.join(root, "inputs.json");
     fs.writeFileSync(inputs, JSON.stringify(names.filter((name) => name !== rawWebViewName).map((name) => path.join(root, name))));
     const generatedInstaller = path.join(root, "installer.nsi");
-    fs.writeFileSync(generatedInstaller, `File "/oname=$TEMP\\MicrosoftEdgeWebView2RuntimeInstaller.exe" "${path.join(root, rawWebViewName)}"\n`);
+    fs.writeFileSync(generatedInstaller, [
+      '!define INSTALLWEBVIEW2MODE "offlineInstaller"',
+      '!define WEBVIEW2BOOTSTRAPPERPATH ""',
+      '!define WEBVIEW2INSTALLERPATH "' + path.join(root, rawWebViewName) + '"',
+      '!include "webview2.nsh"',
+      "",
+    ].join("\n"));
+    fs.writeFileSync(path.join(root, "webview2.nsh"), [
+      'File "/oname=$TEMP\\MicrosoftEdgeWebview2Setup.exe" "${WEBVIEW2BOOTSTRAPPERPATH}"',
+      'File "/oname=$TEMP\\MicrosoftEdgeWebView2RuntimeInstaller.exe" "${WEBVIEW2INSTALLERPATH}"',
+    ].join("\n"));
     const tool = path.join(root, "signtool.ps1");
     fs.writeFileSync(tool, `
 [IO.File]::AppendAllLines($env:TEST_TOOL_CALLS, [string[]]@($args[-1]))
@@ -240,7 +228,7 @@ $microsoft = New-TestCertificate 'CN=Microsoft Corporation'
 function Get-AuthenticodeSignature([string]$LiteralPath) {
     [IO.File]::AppendAllLines($env:TEST_SIGNATURE_CALLS, [string[]]@($LiteralPath))
     $name = [IO.Path]::GetFileName($LiteralPath)
-    $upstream = $name -in @('onnxruntime.dll', 'onnxruntime-genai.dll', 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe')
+    $upstream = $name -eq 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
     $installer = $name -like 'BatCave*setup.exe'
     return [pscustomobject]@{
         Status = $(if (($installer -and $env:TEST_REJECT_SIGNATURE -eq 'true') -or $name -eq $env:TEST_REJECT_SIGNATURE_FILE) {
@@ -371,7 +359,7 @@ try {
       assert.equal(fs.existsSync(output), false);
       if (overrides.TEST_REJECT_PRIMARY) assert.match(rejected.stderr, /EdgeBuild untrusted root diagnostic/u);
     }
-    for (const name of [rawWebViewName, "onnxruntime.dll"]) {
+    for (const name of [rawWebViewName, "batcave-monitor.exe"]) {
       fs.writeFileSync(path.join(root, name), name === rawWebViewName ? "changed upstream bytes" : originalBytes.get(rawWebViewName));
       const rejected = exceptionRun({ TEST_DUAL_SIGNATURE_FILE: name });
       assert.equal(rejected.status, 1, rejected.stderr);
@@ -380,6 +368,13 @@ try {
       assert.equal(fs.existsSync(output), false);
       fs.writeFileSync(path.join(root, name), originalBytes.get(name));
     }
+    const unexpected = path.join(root, "unexpected.dll");
+    fs.writeFileSync(unexpected, "unexpected native resource");
+    fs.appendFileSync(generatedInstaller, `File /a "/oname=unexpected.dll" "${unexpected}"\n`);
+    const extra = exceptionRun();
+    assert.equal(extra.status, 1, extra.stderr);
+    assert.match(extra.stderr, /outside the signed-file allowlist: unexpected\.dll/u);
+    assert.equal(fs.existsSync(output), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -395,20 +390,13 @@ test("pins the OIDC identity and every new signing tool input", () => {
   assert.deepEqual(
     contract.client_packages.map(({ id, version, sha256 }) => [id, version, sha256.length]),
     [
-      ["Microsoft.ArtifactSigning.Client", "1.0.128", 64],
-      ["Microsoft.Windows.SDK.BuildTools", "10.0.26100.8249", 64],
+      ["Microsoft.ArtifactSigning.Client", "1.0.151", 64],
+      ["Microsoft.Windows.SDK.BuildTools", "10.0.28000.3231", 64],
     ],
   );
   assert.equal(contract.timestamp.protocol, "rfc3161");
   assert.equal(contract.timestamp.url, "http://timestamp.acs.microsoft.com/");
-  assert.deepEqual(contract.third_party_resigned_files, [
-    {
-      name: "Microsoft.AI.Foundry.Local.Core.dll",
-      source: "foundry-local-sdk 1.2.0",
-      source_sha256: "316a50a492180b192c2cae06f791bbe8c6e66c096a7415c642a599d1735666ea",
-    },
-  ]);
-  assert.ok(!contract.upstream_files.includes("Microsoft.AI.Foundry.Local.Core.dll"));
+  assert.deepEqual(contract.upstream_files, [webViewException.name]);
   assert.deepEqual(contract.upstream_primary_signature_exception, webViewException);
 });
 
@@ -427,11 +415,10 @@ test("keeps the local signing test profile isolated from production evidence", (
   assert.doesNotMatch(testProfile, /-addstore Root/u);
   assert.doesNotMatch(testProfile, /-delstore Root/u);
   assert.doesNotMatch(testProfile, /X509Store/u);
-  assert.match(testProfile, /exact unsigned Foundry SDK payload/u);
   assert.doesNotMatch(testProfile, /timestamp\.acs\.microsoft\.com/u);
   assert.match(
     validationWorkflow,
-    /test-windows-signing-profile\.ps1[\s\S]*-SignToolPath \$env:BATCAVE_SIGNTOOL_PATH[\s\S]*-ThirdPartyInputPath/u,
+    /test-windows-signing-profile\.ps1[\s\S]*-SignToolPath \$env:BATCAVE_SIGNTOOL_PATH$/mu,
   );
   assert.match(candidateVerifier, /inventory\.profile !== "production"/u);
 });
@@ -480,26 +467,14 @@ test("keeps optional Artifact Signing isolated and preserves its byte order", ()
   assert.doesNotMatch(metadata, /ClientSecretCredential|AZURE_CLIENT_SECRET/u);
 
   const build = builder.indexOf('"build", "--no-bundle"');
-  const sourceHash = builder.indexOf("Foundry Core source digest");
-  const sourceSignature = builder.indexOf("Foundry Core re-signing is allowed");
-  const sign = builder.indexOf("foreach ($file in @($preBundleOwned + $thirdPartyResigned))");
+  const sign = builder.indexOf("foreach ($file in $preBundleOwned)");
   const bundle = builder.indexOf('"bundle", "--config"');
   const updater = builder.indexOf('"signer", "sign", $installer');
   const inventory = builder.indexOf("-Phase final");
-  assert.ok(
-    build >= 0 &&
-      build < sourceHash &&
-      sourceHash < sourceSignature &&
-      sourceSignature < sign &&
-      sign < bundle &&
-      bundle < updater &&
-      updater < inventory,
-  );
+  assert.ok(build >= 0 && build < sign && sign < bundle && bundle < updater && updater < inventory);
   assert.match(signer, /\/tr "http:\/\/timestamp\.acs\.microsoft\.com\/" \/td SHA256/u);
   assert.match(signer, /Refusing to replace an existing unexpected signature/u);
   assert.doesNotMatch(signer, /\bexit\s+0\b/u);
-  assert.match(inventoryWriter, /return "third_party_resigned"/u);
-  assert.match(inventoryWriter, /original_sha256 = \$originalSha256/u);
   assert.match(inventoryWriter, /has invalid Authenticode status/u);
   assert.match(builder, /Byte-tampered installer unexpectedly passed/u);
 });

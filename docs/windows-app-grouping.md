@@ -57,7 +57,7 @@ For CPU, resident memory and network, the Overview hero selects the same leading
 
 A group hero shows its aggregate contribution, component count and reported coverage. Selecting it opens that exact opaque workload ID in the group inspector, where each component remains inspectable. A changed or removed scope is resolved from the current rows rather than retaining the previous group's identity.
 
-The process contributor contract and process narrative facts remain process-scoped. A group hero does not borrow a representative process's explanation. Physical-disk throughput has no compatible process attribution; its hero says so even when the workload list can rank process read/write I/O. Process I/O does not become physical-disk contribution.
+Process rankings show read/write I/O. These counters cannot establish how much physical disk activity came from a process or group.
 
 ## Review and native verification
 

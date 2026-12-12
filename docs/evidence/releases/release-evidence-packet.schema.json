@@ -313,13 +313,10 @@
           "enum": [
             "batcave_signed",
             "generated_signed",
-            "third_party_resigned",
             "upstream_preserved"
           ]
         },
-        "original_sha256": {
-          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/digest" }]
-        },
+        "original_sha256": { "type": "null" },
         "subject": { "type": "string", "minLength": 1, "maxLength": 300 },
         "certificate_sha256": { "$ref": "#/$defs/digest" },
         "rfc3161_timestamp_utc": {

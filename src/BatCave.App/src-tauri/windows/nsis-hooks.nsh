@@ -81,14 +81,7 @@ FunctionEnd
 
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro BATCAVE_REQUIRE_FIXED_INSTALL_DIR
-  ; Tauri CLI 2.11.4 uses this installer-owned switch for both the Common
-  ; Programs and Public Desktop shortcuts. Its Wix migration path bypasses
-  ; NoShortcutMode, but the prior Wix uninstall is complete before PREINSTALL,
-  ; so clear that shortcut-only bypass as well. The native provisioner owns the
-  ; single recorded CommonPrograms BatCave.lnk; stock Shell mutations stay off.
-  StrCpy $NoShortcutMode 1
-  StrCpy $WixMode 0
-  !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   Call BatCaveAssertServiceOwnedOrMissing
   StrCpy $BatCaveServiceUpgrade $R9
   ${If} $R9 == "1"
@@ -129,10 +122,7 @@ service_install_complete:
 
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro BATCAVE_REQUIRE_FIXED_INSTALL_DIR
-  ; Native ownership cleanup and historical retirement own shared deletion. Keep the
-  ; stock uninstaller from reopening either shared path after that gate.
-  StrCpy $NoShortcutMode 1
-  !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   Call un.BatCaveAssertServiceOwnedOrMissing
   IfFileExists "$INSTDIR\batcave-collector-service.recovery.exe" use_recovery_uninstall_service_binary 0
   IfFileExists "$INSTDIR\batcave-collector-service.${VERSION}.staged.exe" use_legacy_staged_uninstall_service_binary 0

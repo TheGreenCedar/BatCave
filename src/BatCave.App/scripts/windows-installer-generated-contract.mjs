@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 const generatedPath = resolve(process.argv[2] ?? "src-tauri/target/release/nsis/x64/installer.nsi");
@@ -13,123 +16,107 @@ function section(source, start, end) {
   return source.slice(startIndex, endIndex);
 }
 
-assert.match(generated, /^Var NoShortcutMode$/mu);
 assert.match(generated, /!include ".*\\windows\\nsis-hooks\.nsh"/u);
 assert.doesNotMatch(
   generated,
   /Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\batcave-monitor\.exe/iu,
   "generated NSIS must delegate App Paths ownership to the native provisioner",
 );
-assert.doesNotMatch(generated, /^!define MUI_FINISHPAGE_SHOWREADME(?:_|$)/gmu);
-assert.doesNotMatch(generated, /MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateOrUpdateDesktopShortcut/u);
+assert.doesNotMatch(
+  generated,
+  /shortcut|\.lnk|\$SMPROGRAMS|\$DESKTOP|MUI_(?:PAGE_)?STARTMENU|MUI_FINISHPAGE_SHOWREADME|\/DELETEAPPDATA/iu,
+  "the installer must leave shared links to the native provisioner and keep data deletion interactive",
+);
 
-const install = section(generated, "Section Install", "SectionEnd");
+const install = section(generated, "\nSection Install", "SectionEnd");
+assert.doesNotMatch(install, /batcave-monitor-cli\.exe|batcave-verify-updater-signature\.exe/iu);
+assert.match(
+  install,
+  /File \/a "\/oname=batcave-collector-service\.exe" ".*\\batcave-collector-service\.exe"/u,
+);
 const preinstall = install.indexOf("!insertmacro NSIS_HOOK_PREINSTALL");
-const startShortcut = install.indexOf("Call CreateOrUpdateStartMenuShortcut");
-const desktopShortcut = install.indexOf("Call CreateOrUpdateDesktopShortcut");
+const copy = install.indexOf('File "${MAINBINARYSRCPATH}"');
 const postinstall = install.indexOf("!insertmacro NSIS_HOOK_POSTINSTALL");
-assert.ok(preinstall >= 0, "generated installer must insert PREINSTALL");
-assert.ok(preinstall < startShortcut, "PREINSTALL must precede Start shortcut handling");
-assert.ok(preinstall < desktopShortcut, "PREINSTALL must precede Desktop shortcut handling");
-assert.ok(startShortcut < postinstall, "POSTINSTALL must follow Start shortcut handling");
-assert.ok(desktopShortcut < postinstall, "POSTINSTALL must follow Desktop shortcut handling");
-
-for (const [name, end] of [
-  ["Function CreateOrUpdateStartMenuShortcut", "FunctionEnd"],
-  ["Function CreateOrUpdateDesktopShortcut", "FunctionEnd"],
-]) {
-  const body = section(generated, name, end);
-  const noShortcutGate = body.indexOf("${If} $NoShortcutMode = 1");
-  const noShortcutGateEnd = body.indexOf("${EndIf}", noShortcutGate);
-  const createShortcut = body.indexOf("CreateShortcut");
-  assert.ok(noShortcutGate >= 0, `${name} must start with a NoShortcutMode guard`);
-  assert.ok(noShortcutGateEnd > noShortcutGate, `${name} must close its NoShortcutMode guard`);
-  assert.doesNotMatch(
-    body.slice(0, noShortcutGate),
-    /IsShortcutTarget|SetShortcutTarget|CreateDirectory|CreateShortcut|SetLnkAppUserModelId|\bReturn\b/u,
-    `${name} must not inspect, mutate, or return before the NoShortcutMode guard`,
-  );
-  assert.match(
-    body.slice(noShortcutGate, noShortcutGateEnd),
-    /\bReturn\b/u,
-    `${name} must return from the NoShortcutMode guard`,
-  );
-  for (const mutation of [
-    "IsShortcutTarget",
-    "SetShortcutTarget",
-    "CreateDirectory",
-    "CreateShortcut",
-    "SetLnkAppUserModelId",
-  ]) {
-    const mutationIndex = body.indexOf(mutation);
-    if (mutationIndex >= 0) {
-      assert.ok(
-        noShortcutGateEnd < mutationIndex,
-        `${name} must guard ${mutation} behind NoShortcutMode`,
-      );
-    }
-  }
-  assert.ok(noShortcutGate < createShortcut, `${name} must gate shortcut creation`);
-}
-
-const preinstallOffset = generated.indexOf("!insertmacro NSIS_HOOK_PREINSTALL");
-const postPreinstallWixUses = [...generated.matchAll(/\$WixMode/gmu)]
-  .map((match) => match.index)
-  .filter((index) => index > preinstallOffset);
-assert.equal(
-  postPreinstallWixUses.length,
-  2,
-  "generated post-PREINSTALL WixMode use changed; re-audit the shortcut bypass",
+assert.ok(
+  preinstall >= 0 && preinstall < copy && copy < postinstall,
+  "native service hooks must bracket the installed executable",
 );
 
-const uninstall = section(generated, "Section Uninstall", "SectionEnd");
+const uninstall = section(generated, "\nSection Uninstall", "SectionEnd");
 const preuninstall = uninstall.indexOf("!insertmacro NSIS_HOOK_PREUNINSTALL");
-const shortcutRemoval = section(
-  uninstall,
-  "; Remove shortcuts if not updating",
-  "; Remove registry information for add/remove programs",
+const remove = uninstall.indexOf('Delete "$INSTDIR\\${MAINBINARYNAME}.exe"');
+const cleanup = uninstall.search(
+  /\$\{If\} \$UpdateMode <> 1\s+!insertmacro DeleteAppUserModelId\s+\$\{EndIf\}/u,
 );
-const updateGate = shortcutRemoval.indexOf("${If} $UpdateMode <> 1");
-const appUserModelCleanup = shortcutRemoval.indexOf("DeleteAppUserModelId");
-const noShortcutGate = shortcutRemoval.indexOf("${If} $NoShortcutMode <> 1");
-const outerGateEnd = shortcutRemoval.lastIndexOf("${EndIf}");
-const noShortcutGateEnd = shortcutRemoval.lastIndexOf("${EndIf}", outerGateEnd - 1);
-const pathOperations = [
-  "MUI_STARTMENU_GETFOLDER",
-  "IsShortcutTarget",
-  "UnpinShortcut",
-  'Delete "$SMPROGRAMS',
-  'RMDir "$SMPROGRAMS',
-  'Delete "$DESKTOP',
-];
-assert.ok(preuninstall >= 0, "generated uninstaller must insert PREUNINSTALL");
 assert.ok(
-  preuninstall < uninstall.indexOf("; Remove shortcuts if not updating"),
-  "PREUNINSTALL must precede every stock shortcut cleanup path",
+  preuninstall >= 0 && preuninstall < remove && remove < cleanup,
+  "the native uninstaller must run before removal and preserve jump lists during updates",
 );
-assert.ok(updateGate >= 0, "generated uninstaller must retain the update cleanup gate");
-assert.ok(
-  appUserModelCleanup > updateGate && appUserModelCleanup < noShortcutGate,
-  "generated uninstaller must preserve AppUserModelId cleanup outside the shared-path guard",
-);
-assert.equal(
-  shortcutRemoval.match(/DeleteAppUserModelId/gmu)?.length,
-  1,
-  "generated uninstaller must retain exactly one AppUserModelId cleanup",
-);
-assert.ok(noShortcutGate > updateGate, "generated uninstaller must add the NoShortcutMode gate");
-assert.ok(noShortcutGateEnd > noShortcutGate, "generated uninstaller must close its path guard");
-assert.ok(outerGateEnd > noShortcutGateEnd, "generated uninstaller must retain its update guard");
-for (const operation of pathOperations) {
-  const indexes = [
-    ...shortcutRemoval.matchAll(new RegExp(operation.replaceAll("$", "\\$&"), "gmu")),
-  ].map((match) => match.index);
-  assert.ok(indexes.length > 0, `generated uninstaller must retain ${operation}`);
-  for (const index of indexes) {
-    assert.ok(
-      index > noShortcutGate && index < noShortcutGateEnd,
-      `generated uninstaller must keep ${operation} inside the shared-path guard`,
+assert.equal(generated.match(/!insertmacro DeleteAppUserModelId/gu)?.length, 1);
+
+// Exercise the actual generated instructions without installing a service or writing the registry.
+if (process.argv.includes("--probe-upgrade")) {
+  const upgrade = section(install, "; In-place updates skip", "; Auto close this page");
+  const root = await mkdtemp(resolve(tmpdir(), "batcave-upgrade-"));
+  const cached = resolve(process.env.LOCALAPPDATA, "tauri", "NSIS-3.13", "makensis.exe");
+  const compiler = process.env.NSIS_PATH
+    ? resolve(process.env.NSIS_PATH, "makensis.exe")
+    : existsSync(cached)
+      ? cached
+      : "makensis.exe";
+  const app = resolve(root, "BatCave Monitor");
+  const lib = resolve(app, "foundry-native");
+  const outside = resolve(root, "outside");
+  try {
+    await writeFile(
+      resolve(root, "probe.nsi"),
+      `
+!include LogicLib.nsh
+!define MAINBINARYNAME "batcave-monitor"
+!define BATCAVE_INSTALL_DIR "$EXEDIR\\BatCave Monitor"
+!macro BATCAVE_ABORT MESSAGE
+  SetErrorLevel 1
+  Abort
+!macroend
+Name "BatCave upgrade test"
+OutFile "probe.exe"
+RequestExecutionLevel user
+SilentInstall silent
+Var BatCaveServiceUpgrade
+Var OldMainBinaryName
+Section
+  StrCpy $INSTDIR "\${BATCAVE_INSTALL_DIR}"
+  StrCpy $OldMainBinaryName "batcave-monitor.exe"
+  ${upgrade}
+SectionEnd
+`,
     );
+    execFileSync(compiler, ["-V2", "probe.nsi"], { cwd: root });
+    const run = () => execFileSync(resolve(root, "probe.exe"), [], { cwd: root, timeout: 15000 });
+    await mkdir(lib, { recursive: true });
+    await mkdir(resolve(app, "narratives"));
+    const retired = [
+      "foundry-native/Microsoft.AI.Foundry.Local.Core.dll",
+      "foundry-native/onnxruntime.dll",
+      "foundry-native/onnxruntime-genai.dll",
+      "narratives/foundry-model.v1.json",
+      "THIRD_PARTY_NOTICES.md",
+    ];
+    for (const file of [...retired, "narratives/keep.txt"])
+      await writeFile(resolve(app, file), "data");
+    run();
+    for (const file of retired) assert.equal(existsSync(resolve(app, file)), false, file);
+    assert.equal(await readFile(resolve(app, "narratives/keep.txt"), "utf8"), "data");
+    await mkdir(outside);
+    await writeFile(resolve(outside, "onnxruntime.dll"), "keep");
+    await symlink(outside, lib, "junction");
+    run();
+    assert.equal(await readFile(resolve(outside, "onnxruntime.dll"), "utf8"), "keep");
+    console.log(
+      "Windows upgrade removed five retired files and preserved unrelated and redirected files.",
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 }
 
