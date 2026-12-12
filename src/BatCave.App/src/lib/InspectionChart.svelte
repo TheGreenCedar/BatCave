@@ -110,14 +110,17 @@
             {/each}
           </span>
         </button>
-        <div class="plot" role="slider" tabindex="0" aria-label={name+" sample"}
-          aria-valuemin="0" aria-valuemax={points.length-1} aria-valuenow={index}
-          aria-valuetext={[chartClock.format(selected.sampled_at_ms), ...series.map(line => line.label+" "+line.text),info.quality].join(" ")}
-          onkeydown={(event) => step(event,plot.metric)}
-          onpointermove={(event) => { if (event.pointerType === "mouse" && sequence === null) preview = nearestSample(points,event); }}
-          onpointerleave={() => preview = null}
-          onclick={(event) => select(plot.metric, nearestSample(points,event))}>
+        <div class="plot">
           <AreaPlot {series} cursor={sequence !== null || preview !== null || points.length === 1 ? cursor : null} />
+          <!-- Native range for assistive input. Pointer positions follow timestamps, which can be uneven. -->
+          <input type="range" min="0" max={points.length-1} value={index} aria-label={name+" sample"}
+            aria-valuetext={[chartClock.format(selected.sampled_at_ms), ...series.map(line => line.label+" "+line.text),info.quality].join(" ")}
+            oninput={(event) => select(plot.metric, event.currentTarget.valueAsNumber)}
+            onkeydown={(event) => step(event,plot.metric)}
+            onpointerdown={(event) => { event.preventDefault(); event.currentTarget.focus({preventScroll:true}); }}
+            onpointermove={(event) => { if (event.pointerType === "mouse" && sequence === null) preview = nearestSample(points,event); }}
+            onpointerleave={() => preview = null}
+            onclick={(event) => { if (event.detail) select(plot.metric, nearestSample(points,event)); }} />
         </div>
       </div>
     {/each}
@@ -158,7 +161,8 @@
     border-bottom:1px solid var(--border-soft);
   }
   .open .plot { height:clamp(100px,17dvh,185px) }
-  .plot:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+  .plot input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+  .plot:has(input:focus-visible) {outline:2px solid var(--accent);outline-offset:3px}
   .axis { margin:0 4px; }
   @container (max-width:23rem) {
     .metric small {display:none;}

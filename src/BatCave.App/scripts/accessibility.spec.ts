@@ -1535,7 +1535,9 @@ for (const subject of ["process", "group", "system"] as const) {
     const plots = chart.getByRole("slider");
     await expect(plots).toHaveCount(4);
     await expect(chart.locator("path.area")).toHaveCount(subject === "system" ? 6 : 4);
-    await expect(chart.locator('input[type="range"]')).toHaveCount(0);
+    // Each graph is one directly adjustable control, without a separate timeline.
+    await expect(chart.locator('.plot > input[type="range"]')).toHaveCount(4);
+    await expect(plots.first()).toHaveCSS("opacity", "0");
     const frames = () =>
       plots.evaluateAll((nodes) =>
         nodes.map((el) => {
@@ -1573,24 +1575,21 @@ for (const subject of ["process", "group", "system"] as const) {
         )
         .toEqual(initial.map((_, j) => (i === j ? "large" : "normal")));
       const plot = plots.nth(i);
-      await plot.press("Home");
-      for (const other of await plots.all())
-        await expect(other).toHaveAttribute("aria-valuenow", "0");
+      await plot.fill("0");
+      for (const other of await plots.all()) await expect(other).toHaveValue("0");
       await plot.press("End");
-      await expect(plot).toHaveAttribute(
-        "aria-valuenow",
-        (await plot.getAttribute("aria-valuemax"))!,
-      );
-      await plot.click();
+      await expect(plot).toHaveValue((await plot.getAttribute("max"))!);
+      await plot.press("Home");
+      await expect(plot).toHaveValue("0");
+      await plot.click({ position: { x: initial[i].width - 1, y: 10 } });
+      await expect(plot).toHaveValue((await plot.getAttribute("max"))!);
       await expect(chart.locator(".plot .guide")).toHaveCount(4);
       await chart.getByRole("button", { name: "Show latest" }).click();
     }
     if (subject === "system") {
-      await expect(plots.nth(2).locator(".trace")).toHaveCount(2);
-      await expect(plots.nth(2).locator(".trace").last()).toHaveAttribute(
-        "stroke-dasharray",
-        /[1-9]/,
-      );
+      const disk = chart.locator(".plot").nth(2);
+      await expect(disk.locator(".trace")).toHaveCount(2);
+      await expect(disk.locator(".trace").last()).toHaveAttribute("stroke-dasharray", /[1-9]/);
       await expect(page.getByLabel("Network summary")).toBeVisible();
     }
   });
