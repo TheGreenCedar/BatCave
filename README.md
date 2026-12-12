@@ -32,7 +32,7 @@ Process-network attribution uses XNU NStat on supported macOS layouts, ETW on Wi
 
 | Platform | Release target | Machine telemetry | Per-process network | Package |
 | --- | --- | --- | --- | --- |
-| Windows | Windows 10 `10.0.16299`+, x86-64 | Win32 and PDH | ETW via the installed service | NSIS |
+| Windows | Windows 10 `10.0.16299`+, x86-64 | Win32 and PDH | ETW; installed service for protected collection | NSIS |
 | Linux | Ubuntu 22.04+ or Debian 12+, x86-64 glibc | `/proc` and `/sys` | Optional bpftrace/eBPF | deb, AppImage |
 | macOS | macOS 12.0+, Apple Silicon | sysinfo, libproc, IOKit | XNU NStat | DMG, updater archive |
 
