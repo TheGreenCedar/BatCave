@@ -43,9 +43,7 @@ function assertExactLine(source, line, count = 1) {
 test("Windows bundle packages the collector service beside the asInvoker desktop", async () => {
   const config = JSON.parse(await text("tauri.windows.conf.json"));
   assert.equal(config.build, undefined);
-  assert.deepEqual(config.bundle.resources, {
-    ".generated/foundry-native/*.dll": "foundry-native/",
-  });
+  assert.equal(config.bundle.resources, undefined);
   assert.equal(config.bundle.windows.nsis.compression, "none");
   assert.equal(config.bundle.windows.nsis.installMode, "perMachine");
   assert.equal(config.bundle.windows.nsis.installerHooks, "windows/nsis-hooks.nsh");
@@ -142,35 +140,25 @@ test("NSIS disables stock shared shortcuts and retains exact historical retireme
   const provisioner = await text("src/collector_service/windows_provisioner.rs");
   const retirement = await text("src/collector_service/windows_shortcut_retirement.rs");
 
-  // CLI 2.11.5 retains the audited 2.9.4 bundler template fingerprint checked below.
-  assert.equal(packageJson.devDependencies["@tauri-apps/cli"], "2.11.5");
-  for (const name of ["CreateOrUpdateStartMenuShortcut", "CreateOrUpdateDesktopShortcut"]) {
-    const body = between(installerTemplate, `Function ${name}`, "FunctionEnd");
-    assertOrdered(body, "${If} $NoShortcutMode = 1", "Return", "${EndIf}", "IsShortcutTarget");
-    assert.doesNotMatch(
-      body.slice(0, body.indexOf("${If} $NoShortcutMode = 1")),
-      /IsShortcutTarget|SetShortcutTarget|CreateDirectory|CreateShortcut|SetLnkAppUserModelId|\bReturn\b/u,
-    );
-  }
-  assert.doesNotMatch(installerTemplate, /^!define MUI_FINISHPAGE_SHOWREADME(?:_|$)/gmu);
+  assert.equal(packageJson.devDependencies["@tauri-apps/cli"], "2.13.0");
   assert.doesNotMatch(
     installerTemplate,
-    /MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateOrUpdateDesktopShortcut/u,
+    /shortcut|\.lnk|\$SMPROGRAMS|\$DESKTOP|MUI_(?:PAGE_)?STARTMENU|MUI_FINISHPAGE_SHOWREADME|\/DELETEAPPDATA/iu,
+  );
+  assertExactLine(
+    hooks,
+    '!insertmacro CheckIfAppIsRunning "$INSTDIR\\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"',
+    2,
   );
   const uninstall = between(installerTemplate, "Section Uninstall", "SectionEnd");
-  const shortcutRemoval = between(
-    uninstall,
-    "; Remove shortcuts if not updating",
-    "; Remove registry information for add/remove programs",
-  );
   assertOrdered(
-    shortcutRemoval,
+    uninstall,
+    "!insertmacro NSIS_HOOK_PREUNINSTALL",
     "${If} $UpdateMode <> 1",
-    "DeleteAppUserModelId",
-    "${If} $NoShortcutMode <> 1",
-    "IsShortcutTarget",
+    "!insertmacro DeleteAppUserModelId",
+    "; Remove registry information",
   );
-  assert.equal(shortcutRemoval.match(/DeleteAppUserModelId/gmu)?.length, 1);
+  assertExactLine(uninstall, "!insertmacro DeleteAppUserModelId");
   const recoveryRetirement =
     '!insertmacro BATCAVE_RETIRE_SHARED_SHORTCUTS "$INSTDIR\\batcave-collector-service.recovery.exe"';
   const stableRetirement =
@@ -179,16 +167,8 @@ test("NSIS disables stock shared shortcuts and retains exact historical retireme
     '!insertmacro BATCAVE_RETIRE_SHARED_SHORTCUTS "$INSTDIR\\batcave-collector-service.${VERSION}.staged.exe"';
 
   const preinstall = between(hooks, "!macro NSIS_HOOK_PREINSTALL", "!macro NSIS_HOOK_POSTINSTALL");
-  assertExactLine(preinstall, "StrCpy $NoShortcutMode 1");
-  assertExactLine(preinstall, "StrCpy $WixMode 0");
   assertExactLine(preinstall, recoveryRetirement);
-  assertOrdered(
-    preinstall,
-    "StrCpy $NoShortcutMode 1",
-    "StrCpy $WixMode 0",
-    recoveryRetirement,
-    "--provision prepare-upgrade-staged",
-  );
+  assertOrdered(preinstall, recoveryRetirement, "--provision prepare-upgrade-staged");
 
   const postinstall = between(
     hooks,
@@ -203,7 +183,6 @@ test("NSIS disables stock shared shortcuts and retains exact historical retireme
   assertOrdered(postinstall, "${EndIf}", "--provision install");
 
   const preuninstall = hooks.slice(hooks.indexOf("!macro NSIS_HOOK_PREUNINSTALL"));
-  assertExactLine(preuninstall, "StrCpy $NoShortcutMode 1");
   const recoveryUninstall = between(
     preuninstall,
     "use_recovery_uninstall_service_binary:",
@@ -222,7 +201,6 @@ test("NSIS disables stock shared shortcuts and retains exact historical retireme
   assertExactLine(recoveryUninstall, recoveryRetirement);
   assertExactLine(compatibilityUninstall, compatibilityRetirement);
   assertExactLine(stableUninstall, stableRetirement);
-  assertOrdered(preuninstall, "StrCpy $NoShortcutMode 1", recoveryRetirement);
   assertOrdered(recoveryUninstall, recoveryRetirement, "--provision uninstall-staged");
   assertOrdered(compatibilityUninstall, compatibilityRetirement, "--provision uninstall-staged");
   assertOrdered(stableUninstall, stableRetirement, "--provision uninstall");
@@ -335,13 +313,13 @@ test("installer owns one recorded Start projection and GUI startup creates none"
   );
 });
 
-test("pinned NSIS template differs from Tauri 2.11.4 only by audited BatCave deltas", async () => {
+test("Windows installer matches the reviewed Tauri 2.13.0 template and exports signed bytes", async () => {
   const installerTemplate = await text("windows/installer-template.nsi");
-  const header = [
-    "; Pinned from Tauri CLI 2.11.4 (tauri-bundler 2.9.4, commit 8909f221d1515955fc843808032bdc5d62209c96).",
-    "; BatCave deltas cover shortcut suppression and exact signed payload exports.",
-    "",
-  ].join("\n");
+  assert.equal(
+    createHash("sha256").update(installerTemplate).digest("hex"),
+    "6ba3c387dfadde70d8bd40c07ee3a867f7a736bc546fa70ce151db2f9b263174",
+    "compare with the upstream commit recorded in the template and review every change before repinning",
+  );
   const guiExport = [
     "; Preserve the signed package GUI before Tauri restores the build output.",
     '!if "$%BATCAVE_SIGNED_GUI_EXPORT_PATH%" != ""',
@@ -358,32 +336,6 @@ test("pinned NSIS template differs from Tauri 2.11.4 only by audited BatCave del
     "",
     "",
   ].join("\n");
-  const guard = [
-    "  ; BatCave owns no shared shortcuts. Guard before Tauri's legacy migration paths.",
-    "  ${If} $NoShortcutMode = 1",
-    "    Return",
-    "  ${EndIf}",
-    "",
-    "",
-  ].join("\n");
-  const finishControlOmission =
-    "; BatCave owns no installer-created shortcut, so the stock desktop-shortcut control is omitted.\n";
-  const upstreamFinishControl = [
-    "; Use show readme button in the finish page as a button create a desktop shortcut",
-    "!define MUI_FINISHPAGE_SHOWREADME",
-    '!define MUI_FINISHPAGE_SHOWREADME_TEXT "$(createDesktop)"',
-    "!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateOrUpdateDesktopShortcut",
-    "",
-  ].join("\n");
-  const uninstallGuardComment =
-    "    ; BatCave's native PREUNINSTALL authority already retired both exact shared links.";
-  const uninstallGuardStart = "    ${If} $NoShortcutMode <> 1";
-
-  assert.ok(installerTemplate.startsWith(header));
-  assert.equal(installerTemplate.split(guard).length - 1, 2);
-  assert.equal(installerTemplate.split(finishControlOmission).length - 1, 1);
-  assert.equal(installerTemplate.split(uninstallGuardComment).length - 1, 1);
-  assert.equal(installerTemplate.split(uninstallGuardStart).length - 1, 1);
   assert.equal(installerTemplate.split(guiExport).length - 1, 1);
   assert.ok(
     installerTemplate.indexOf(guiExport) > installerTemplate.indexOf("!define MAINBINARYSRCPATH"),
@@ -396,38 +348,6 @@ test("pinned NSIS template differs from Tauri 2.11.4 only by audited BatCave del
     installerTemplate.indexOf(uninstallerExport) >
       installerTemplate.indexOf("!uninstfinalize '${UNINSTALLERSIGNCOMMAND}'"),
     "lifecycle-proof export must capture the post-sign bytes embedded by WriteUninstaller",
-  );
-  const shortcutRemoval = between(
-    installerTemplate,
-    "  ; Remove shortcuts if not updating",
-    "  ; Remove registry information for add/remove programs",
-  );
-  const shortcutLines = shortcutRemoval.split("\n");
-  const guardCommentIndex = shortcutLines.indexOf(uninstallGuardComment);
-  const guardStartIndex = shortcutLines.indexOf(uninstallGuardStart);
-  const outerGuardEndIndex = shortcutLines.lastIndexOf("  ${EndIf}");
-  const pathGuardEndIndex = shortcutLines.lastIndexOf("    ${EndIf}", outerGuardEndIndex - 1);
-  assert.equal(guardStartIndex, guardCommentIndex + 1);
-  assert.ok(pathGuardEndIndex > guardStartIndex);
-  assert.ok(outerGuardEndIndex > pathGuardEndIndex);
-  const upstreamShortcutRemoval = [
-    ...shortcutLines.slice(0, guardCommentIndex),
-    ...shortcutLines
-      .slice(guardStartIndex + 1, pathGuardEndIndex)
-      .map((line) => (line.startsWith("  ") ? line.slice(2) : line)),
-    ...shortcutLines.slice(pathGuardEndIndex + 1),
-  ].join("\n");
-  const upstream = installerTemplate
-    .slice(header.length)
-    .replace(guiExport, "")
-    .replace(uninstallerExport, "")
-    .replaceAll(guard, "")
-    .replace(finishControlOmission, upstreamFinishControl)
-    .replace(shortcutRemoval, upstreamShortcutRemoval);
-  assert.equal(
-    createHash("sha256").update(upstream).digest("hex"),
-    "20f4ecc730defb71f1342eaeaec4021df13be3d843abba0effe88ea5835fa079",
-    "update from the pinned Tauri source and re-audit every shortcut delta before changing this digest",
   );
 });
 

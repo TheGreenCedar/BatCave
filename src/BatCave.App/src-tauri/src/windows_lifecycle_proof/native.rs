@@ -2997,8 +2997,11 @@ fn query_parent_registry_key_path(key: HKEY) -> Result<String, String> {
         return Err("lifecycle_parent_user_run_key_path_invalid".to_string());
     }
     let wide = bytes[4..4 + name_bytes]
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .copied()
+        .map(u16::from_le_bytes)
         .collect::<Vec<_>>();
     String::from_utf16(&wide).map_err(|_| "lifecycle_parent_user_run_key_path_invalid".to_string())
 }
@@ -3008,8 +3011,11 @@ fn parse_parent_run_value(bytes: &[u8], value_type: u32) -> Result<String, Strin
         return Err("lifecycle_parent_user_run_value_type_invalid".to_string());
     }
     let wide = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .copied()
+        .map(u16::from_le_bytes)
         .collect::<Vec<_>>();
     let Some((&0, text)) = wide.split_last() else {
         return Err("lifecycle_parent_user_run_value_invalid".to_string());
@@ -4555,7 +4561,7 @@ pub(crate) fn parse_sha256(value: &str, label: &str) -> Result<[u8; 32], String>
         return Err(format!("lifecycle_{label}_sha256_invalid"));
     }
     let mut digest = [0_u8; 32];
-    for (index, pair) in value.as_bytes().chunks_exact(2).enumerate() {
+    for (index, pair) in value.as_bytes().as_chunks::<2>().0.iter().enumerate() {
         let high =
             hex_nibble(pair[0]).ok_or_else(|| format!("lifecycle_{label}_sha256_invalid"))?;
         let low = hex_nibble(pair[1]).ok_or_else(|| format!("lifecycle_{label}_sha256_invalid"))?;

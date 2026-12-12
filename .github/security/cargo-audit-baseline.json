@@ -1,193 +1,50 @@
 {
   "schema_version": 1,
-  "review_expires_at": "2026-10-10",
+  "review_expires_at": "2027-03-12",
   "warnings": [
     {
       "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0413",
+      "reviewed_at": "2026-12-12",
+      "review_expires_at": "2027-03-12",
+      "id": "RUSTSEC-2026-0543",
       "kind": "unmaintained",
-      "package": "atk",
-      "version": "0.18.2",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Tauri 2 Linux uses GTK3; removal requires an upstream-supported GTK4 runtime migration."
+      "package": "chrono",
+      "version": "0.4.46",
+      "runtime_reachability": "Optional serde_with dependency recorded in Cargo.lock. Absent from the resolved all-target, all-feature build tree.",
+      "upstream_blocker": "serde_with declares chrono as an optional dependency. BatCave does not enable that feature."
     },
     {
       "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0416",
+      "reviewed_at": "2026-12-12",
+      "review_expires_at": "2027-03-12",
+      "id": "RUSTSEC-2026-0371",
       "kind": "unmaintained",
-      "package": "atk-sys",
-      "version": "0.18.2",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Tauri 2 Linux uses GTK3; removal requires an upstream-supported GTK4 runtime migration."
+      "package": "zbus_names",
+      "version": "4.3.5",
+      "runtime_reachability": "Linux desktop through tauri-plugin-single-instance and zbus.",
+      "upstream_blocker": "The current single-instance plugin requires zbus 5, which still depends on this family."
     },
     {
       "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0412",
+      "reviewed_at": "2026-12-12",
+      "review_expires_at": "2027-03-12",
+      "id": "RUSTSEC-2026-0370",
       "kind": "unmaintained",
-      "package": "gdk",
-      "version": "0.18.2",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Tauri 2 Linux uses GTK3; removal requires an upstream-supported GTK4 runtime migration."
+      "package": "zvariant",
+      "version": "5.15.1",
+      "runtime_reachability": "Linux desktop through tauri-plugin-single-instance and zbus.",
+      "upstream_blocker": "The current single-instance plugin requires zbus 5, which still depends on this family."
     },
     {
       "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0418",
+      "reviewed_at": "2026-12-12",
+      "review_expires_at": "2027-03-12",
+      "id": "RUSTSEC-2026-0372",
       "kind": "unmaintained",
-      "package": "gdk-sys",
-      "version": "0.18.2",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Tauri 2 Linux uses GTK3; removal requires an upstream-supported GTK4 runtime migration."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0411",
-      "kind": "unmaintained",
-      "package": "gdkwayland-sys",
-      "version": "0.18.2",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Tauri 2 Linux uses GTK3; removal requires an upstream-supported GTK4 runtime migration."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0417",
-      "kind": "unmaintained",
-      "package": "gdkx11",
-      "version": "0.18.2",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Tauri 2 Linux uses GTK3; removal requires an upstream-supported GTK4 runtime migration."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0414",
-      "kind": "unmaintained",
-      "package": "gdkx11-sys",
-      "version": "0.18.2",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Tauri 2 Linux uses GTK3; removal requires an upstream-supported GTK4 runtime migration."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0415",
-      "kind": "unmaintained",
-      "package": "gtk",
-      "version": "0.18.2",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Tauri 2 Linux uses GTK3; removal requires an upstream-supported GTK4 runtime migration."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0420",
-      "kind": "unmaintained",
-      "package": "gtk-sys",
-      "version": "0.18.2",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Tauri 2 Linux uses GTK3; removal requires an upstream-supported GTK4 runtime migration."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0419",
-      "kind": "unmaintained",
-      "package": "gtk3-macros",
-      "version": "0.18.2",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Tauri 2 Linux uses GTK3; removal requires an upstream-supported GTK4 runtime migration."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0370",
-      "kind": "unmaintained",
-      "package": "proc-macro-error",
-      "version": "1.0.4",
-      "runtime_reachability": "Linux build-time macro dependency through the GTK3 bindings.",
-      "upstream_blocker": "Inherited from gtk3-macros 0.18; removal follows the upstream GTK3 replacement."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2025-0081",
-      "kind": "unmaintained",
-      "package": "unic-char-property",
-      "version": "0.9.0",
-      "runtime_reachability": "Tauri URL-pattern parsing used by runtime configuration and build tooling.",
-      "upstream_blocker": "Inherited from tauri-utils 2.9 through urlpattern 0.3; BatCave has no direct dependency to replace."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2025-0075",
-      "kind": "unmaintained",
-      "package": "unic-char-range",
-      "version": "0.9.0",
-      "runtime_reachability": "Tauri URL-pattern parsing used by runtime configuration and build tooling.",
-      "upstream_blocker": "Inherited from tauri-utils 2.9 through urlpattern 0.3; BatCave has no direct dependency to replace."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2025-0080",
-      "kind": "unmaintained",
-      "package": "unic-common",
-      "version": "0.9.0",
-      "runtime_reachability": "Tauri URL-pattern parsing used by runtime configuration and build tooling.",
-      "upstream_blocker": "Inherited from tauri-utils 2.9 through urlpattern 0.3; BatCave has no direct dependency to replace."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2025-0100",
-      "kind": "unmaintained",
-      "package": "unic-ucd-ident",
-      "version": "0.9.0",
-      "runtime_reachability": "Tauri URL-pattern parsing used by runtime configuration and build tooling.",
-      "upstream_blocker": "Inherited from tauri-utils 2.9 through urlpattern 0.3; BatCave has no direct dependency to replace."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2025-0098",
-      "kind": "unmaintained",
-      "package": "unic-ucd-version",
-      "version": "0.9.0",
-      "runtime_reachability": "Tauri URL-pattern parsing used by runtime configuration and build tooling.",
-      "upstream_blocker": "Inherited from tauri-utils 2.9 through urlpattern 0.3; BatCave has no direct dependency to replace."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-07-10",
-      "review_expires_at": "2026-10-10",
-      "id": "RUSTSEC-2024-0429",
-      "kind": "unsound",
-      "package": "glib",
-      "version": "0.18.5",
-      "runtime_reachability": "Linux desktop runtime through Tauri 2.11 and WebKitGTK.",
-      "upstream_blocker": "Patched glib 0.20 requires the same upstream GTK4/runtime migration; BatCave does not call VariantStrIter directly."
+      "package": "zvariant_derive",
+      "version": "5.15.1",
+      "runtime_reachability": "Build-time procedural macro for zvariant through zbus on Linux.",
+      "upstream_blocker": "The current single-instance plugin requires zbus 5, which still depends on this family."
     }
   ]
 }

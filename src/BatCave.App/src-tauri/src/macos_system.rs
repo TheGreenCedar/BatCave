@@ -946,7 +946,8 @@ mod tests {
     #[ignore = "live host check: compares against sysinfo Networks totals"]
     fn live_interface_totals_match_sysinfo_networks() {
         let (rx, tx) = interface_byte_totals().expect("interface totals read");
-        let networks = sysinfo::Networks::new_with_refreshed_list();
+        let networks =
+            sysinfo::Networks::new_with_refreshed_list().expect("sysinfo interface list");
         let (sys_rx, sys_tx) = networks
             .iter()
             .fold((0_u64, 0_u64), |(r, t), (name, data)| {

@@ -14,20 +14,10 @@
   export let detail: ProcessDetail;
   export let processReadRate = detail.process.io_read_bps;
   export let processWriteRate = detail.process.io_write_bps;
-  export let initialSample: number | null = null;
   export let presentation: PlatformPresentation = platformPresentation({ platform: "fixture" });
-  export let insightNarrative: string | null = null;
-  export let insightNarrativeGenerated = false;
   export let inspection: WorkloadInspection | null = null;
   $: selectedProcess = detail.process;
 </script>
-
-{#if initialSample === null && insightNarrative && insightNarrativeGenerated}
-  <div class="insight-block">
-    <p class="insight-copy">{insightNarrative}</p>
-    <small class="narrative-origin">Locally generated explanation</small>
-  </div>
-{/if}
 
 <details class="technical-disclosure inspector-technical">
   <summary>Technical details</summary>

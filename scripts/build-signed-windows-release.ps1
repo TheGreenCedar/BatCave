@@ -30,9 +30,6 @@ $appRoot = Join-Path $repoRoot "src/BatCave.App"
 $tauriRoot = Join-Path $appRoot "src-tauri"
 $targetRoot = Join-Path $tauriRoot "target/release"
 $evidenceRoot = [System.IO.Path]::GetFullPath($EvidenceDirectory)
-$signingContract = Get-Content -LiteralPath (
-    Join-Path $repoRoot "scripts/windows-signing/artifact-signing-contract.v1.json"
-) -Raw | ConvertFrom-Json
 New-Item -ItemType Directory -Path $evidenceRoot -Force | Out-Null
 
 function Invoke-Checked([string]$Executable, [string[]]$Arguments, [string]$WorkingDirectory) {
@@ -63,39 +60,13 @@ $preBundleOwned = @(
 )
 $gui = Join-Path $targetRoot "batcave-monitor.exe"
 $innerOwned = @($preBundleOwned + $gui)
-$nativeRoot = Join-Path $tauriRoot ".generated/foundry-native"
-$thirdPartyContracts = @($signingContract.third_party_resigned_files)
-if ($thirdPartyContracts.Count -ne 1 -or
-    $thirdPartyContracts[0].name -cne "Microsoft.AI.Foundry.Local.Core.dll") {
-    throw "The signed release requires exactly the pinned Foundry Core re-signing exception."
-}
-$thirdPartyResigned = @(
-    (Join-Path $nativeRoot $thirdPartyContracts[0].name)
-)
-$thirdPartySource = $thirdPartyResigned[0]
-if (-not (Test-Path -LiteralPath $thirdPartySource -PathType Leaf)) {
-    throw "Pinned third-party PE is missing: $thirdPartySource"
-}
-$thirdPartySourceHash = Get-FileHash -LiteralPath $thirdPartySource -Algorithm SHA256
-$thirdPartySourceDigest = $thirdPartySourceHash.Hash.ToLowerInvariant()
-if ($thirdPartySourceDigest -cne $thirdPartyContracts[0].source_sha256) {
-    throw "Foundry Core source digest does not match the pinned unsigned SDK input."
-}
-$thirdPartySourceSignature = Get-AuthenticodeSignature -LiteralPath $thirdPartySource
-if ($thirdPartySourceSignature.Status -ne [System.Management.Automation.SignatureStatus]::NotSigned) {
-    throw "Foundry Core re-signing is allowed only for the exact unsigned SDK input."
-}
 
 $signer = Join-Path $tauriRoot "windows/sign-artifact.ps1"
-foreach ($file in @($preBundleOwned + $thirdPartyResigned)) {
+foreach ($file in $preBundleOwned) {
     & $signer -Path $file
     if ($LASTEXITCODE -ne 0) { throw "Inner PE signing failed for $file." }
 }
 
-$upstream = @(
-    (Join-Path $nativeRoot "onnxruntime-genai.dll"),
-    (Join-Path $nativeRoot "onnxruntime.dll")
-)
 $uninstaller = Join-Path $evidenceRoot "uninstall.exe"
 $env:BATCAVE_UNINSTALLER_EXPORT_PATH = $uninstaller
 $env:BATCAVE_SIGNED_GUI_EXPORT_PATH = Join-Path $evidenceRoot "batcave-monitor.exe"
@@ -106,7 +77,7 @@ Invoke-Checked "npm" @(
 # Tauri restores the unpatched GUI after bundling; distribute the signed package bytes.
 Copy-Item -LiteralPath $env:BATCAVE_SIGNED_GUI_EXPORT_PATH -Destination $gui -Force
 $inventoryWriter = Join-Path $repoRoot "scripts/write-windows-signature-inventory.ps1"
-& $inventoryWriter -Phase inner -Path @($innerOwned + $thirdPartyResigned + $upstream) `
+& $inventoryWriter -Phase inner -Path $innerOwned `
     -OutputPath (Join-Path $evidenceRoot "windows-signatures-inner.json")
 
 $installers = @(Get-ChildItem -LiteralPath (Join-Path $targetRoot "bundle/nsis") -Filter "*.exe")
@@ -126,7 +97,7 @@ if ($installerDigestBeforeUpdater -cne $installerDigestAfterUpdater) {
 }
 
 $verifiedCopy = Join-Path $evidenceRoot "updater-verified-copy.exe"
-# Cargo can restage unsigned native resources, so verification must not rebuild.
+# Use the prebuilt verifier so no build steps can replace the signed package bytes.
 Invoke-Checked (Join-Path $targetRoot "batcave-verify-updater-signature.exe") @(
     $installer, $signature, (Join-Path $tauriRoot "tauri.conf.json"), $verifiedCopy
 ) $repoRoot
@@ -137,7 +108,7 @@ Remove-Item -LiteralPath $verifiedCopy
 
 $generatedInstaller = Join-Path $targetRoot "nsis/x64/installer.nsi"
 & $inventoryWriter -Phase final `
-    -Path @($innerOwned + $thirdPartyResigned + $upstream + @($uninstaller, $installer)) `
+    -Path @($innerOwned + @($uninstaller, $installer)) `
     -GeneratedInstallerScript $generatedInstaller `
     -OutputPath (Join-Path $evidenceRoot "windows-signatures-final.json")
 

@@ -42,8 +42,6 @@
   export let copyStatus = "";
   export let activeTheme: ChartPalette;
   export let presentation: PlatformPresentation;
-  export let insightNarrative: string | null = null;
-  export let insightNarrativeGenerated = false;
   export let onCopy: () => void;
   export let detailMode: DetailMode;
   export let snapshot: RuntimeSnapshot;
@@ -185,13 +183,10 @@
       {/if}
       {#if selectedWorkload?.kind === "process"}
         <ProcessInspector
-          initialSample={sequence}
           detail={selectedWorkload}
           {processReadRate}
           {processWriteRate}
           {presentation}
-          {insightNarrative}
-          {insightNarrativeGenerated}
           {inspection}
         />
       {:else if selectedWorkload?.kind === "group"}

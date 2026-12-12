@@ -4,7 +4,7 @@ version = "0.2.1"
 description = "Lightweight BatCave resource monitor"
 authors = ["BatCave"]
 edition = "2021"
-rust-version = "1.97.1"
+rust-version = "1.100.1"
 default-run = "batcave-monitor"
 
 [features]
@@ -43,38 +43,31 @@ path = "src/bin/batcave-windows-failing-service-fixture.rs"
 required-features = ["private-windows-lifecycle-service-fixtures"]
 
 [build-dependencies]
-sha2 = "0.11.0"
-tauri-build = { version = "2.6.3", features = [] }
-
-[target.'cfg(any(target_os = "windows", target_os = "linux"))'.build-dependencies]
-# The app build script stages the SDK's pinned native runtime into the bundle.
-# This makes that output an ordering dependency instead of relying on Cargo's
-# parallel normal-dependency build.
-foundry-local-sdk = "=1.2.0"
+tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
 base64 = "0.23.1"
-flate2 = { version = "1.1.10", optional = true }
-minisign-verify = "0.2.5"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
-sha2 = "0.11.0"
+flate2 = { version = "1.1.11", optional = true }
+minisign-verify = "0.3.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"], optional = true }
-sigstore-verify = { version = "0.11.0", default-features = false, features = ["rustls"], optional = true }
+sigstore-verify = { version = "0.18.0", default-features = false, features = ["rustls"], optional = true }
 snap = { version = "1.1.2", optional = true }
-sysinfo = "0.39.6"
-tauri = { version = "2.11.5", features = [] }
-tauri-plugin-single-instance = "2.4.3"
+sysinfo = "0.40.5"
+tauri = { version = "2.13.0", features = [] }
+tauri-plugin-single-instance = "2.5.5"
 # Windows and Linux ship the executable and AppImage directly. macOS tar support is built in.
-tauri-plugin-updater = { version = "2.12.0", default-features = false, features = ["rustls-tls", "system-proxy"] }
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tar = { version = "0.4.46", optional = true }
 tempfile = { version = "3.27.0", optional = true }
 unicode-casefold = { version = "0.2.0", optional = true }
-unicode-normalization = { version = "0.1.25", optional = true }
+unicode-normalization = { version = "0.1.26", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-uiautomation = { version = "=0.25.1", default-features = false, features = ["control", "input"], optional = true }
-windows-sys = { version = "0.61.2", features = [
+uiautomation = { version = "=0.26.0", default-features = false, features = ["control", "input"], optional = true }
+windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_NetworkManagement_IpHelper",
@@ -106,21 +99,18 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2.189"
-
-[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
-foundry-local-sdk = "=1.2.0"
+libc = "0.2.191"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-icns = { version = "0.4.0", default-features = false, features = ["pngio"] }
-objc2 = "0.6.4"
+icns = { version = "0.5.0", default-features = false, features = ["pngio"] }
+objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSBitmapImageRep", "NSGraphicsContext", "NSImage", "NSImageRep", "NSWorkspace", "objc2-core-graphics"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSDictionary", "NSGeometry", "NSString"] }
-plist = "1.10.0"
+plist = "1.10.5"
 png = "0.18.1"
 
 [dev-dependencies]
-tauri = { version = "2.11.5", features = ["test"] }
+tauri = { version = "2.13.0", features = ["test"] }
 tempfile = "3.27.0"
 ts-rs = "12.0.1"
 

@@ -177,29 +177,6 @@ test("every theme family renders in both modes and System follows the OS", async
   await expect(shell).toHaveAttribute("data-mode", "light");
 });
 
-test("enhanced explanations are an explicit local opt-in with a deterministic fallback", async ({
-  page,
-}) => {
-  await openFixture(page, "settings");
-  const dialog = page.getByRole("dialog", { name: "Settings" });
-  await expect(dialog.getByText("Enhanced explanations — not available on this Mac")).toBeVisible();
-  await dialog.getByText("Enhanced explanations — not available on this Mac").click();
-  const toggle = dialog.getByRole("switch", {
-    name: "Use local AI to choose explanations",
-  });
-  await expect(toggle).not.toBeChecked();
-  await expect(
-    dialog.getByText("Off by default. Deterministic explanations always remain available."),
-  ).toBeVisible();
-  await expect(
-    dialog.getByText(/paths, process IDs, diagnostics, and other workloads are excluded/i),
-  ).toBeVisible();
-
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Overview" }).click();
-  await expect(page.locator(".narrative-origin")).toHaveCount(0);
-});
-
 test("matched icon provenance is consistent across Overview, Explore, compact cards, and inspectors", async ({
   page,
 }) => {
@@ -1110,6 +1087,7 @@ test("independent inspection keeps identity and timestamp when switching A to B 
   await page.locator(`[data-workload-id="${id}"]:visible`).first().click();
   await expect(pane.locator(".identity-title-row strong")).toHaveText(identity ?? "");
   const memoryHistory = pane.getByRole("button", { name: "Memory history" });
+  await expect(memoryHistory).toHaveAccessibleDescription(/[KMGT]?B$/);
   if ((await memoryHistory.getAttribute("aria-expanded")) !== "true") await memoryHistory.click();
   await expect(pane.locator(".history-selection time")).toHaveAttribute(
     "datetime",
@@ -1488,7 +1466,7 @@ test("History aligns machine readings and opens a retained process at that sampl
   await expect(page.locator(".history-view")).toBeFocused();
   await expect(page.locator(".history-track")).toHaveCount(4);
   await page.getByRole("button", { name: "Inspect CPU history" }).click();
-  await expect(page.getByRole("button", { name: "Live", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Go live", exact: true })).toBeVisible();
   await expectNoAxeViolations(page);
   const process = page.locator(".sample-processes button[data-process-id]").first();
   await expect(process).toBeVisible();
@@ -1502,7 +1480,7 @@ test("History aligns machine readings and opens a retained process at that sampl
   await expect(page.locator(".plot .guide")).toHaveCount(4);
   await page.keyboard.press("Escape");
   await expect(page.locator(".history-view")).toBeVisible();
-  await page.getByRole("button", { name: "Live", exact: true }).click();
+  await page.getByRole("button", { name: "Go live", exact: true }).click();
   await expect(page.locator(".sample-processes")).toHaveCount(0);
 });
 
@@ -1523,14 +1501,17 @@ test("Reset chart history clears pinned readings and their process list", async 
 test("A group opens the selected member and returns to the same group", async ({ page }) => {
   await openFixture(page, "group");
   const member = page.locator("[data-member-id]").first();
-  const label = await member.getAttribute("aria-label");
-  const pid = label!.split("PID ")[1];
+  const identity = member.locator(".member-identity");
+  const pid = (await identity.locator("small").innerText()).split("PID ")[1];
+  const label = `Inspect ${await identity.locator("strong").innerText()} PID ${pid}`;
+  await expect(member).toHaveAccessibleName(label);
+  await expect(member).toHaveAccessibleDescription(/CPU.*Memory.*I\/O.*Network/);
   await member.click();
   const inspector = page.locator('[aria-label="Workload inspector"]');
   await expect(inspector).toContainText(pid);
   await expect(page.getByRole("button", { name: "Close resource detail" })).toBeFocused();
   await page.getByRole("button", { name: "Back to group" }).click();
-  await expect(member).toHaveAttribute("aria-label", label!);
+  await expect(member).toHaveAccessibleName(label);
 });
 
 test("Explore switches from group totals to the individual PIDs", async ({ page }) => {

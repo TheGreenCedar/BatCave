@@ -601,7 +601,7 @@ fn product_version_string(buffer: &AlignedBuffer) -> Result<String, String> {
     let translations = unsafe {
         std::slice::from_raw_parts(translations.cast::<u16>(), translations_len as usize / 2)
     };
-    for pair in translations.chunks_exact(2) {
+    for pair in translations.as_chunks::<2>().0 {
         let query = wide(&format!(
             r"\StringFileInfo\{:04x}{:04x}\ProductVersion",
             pair[0], pair[1]

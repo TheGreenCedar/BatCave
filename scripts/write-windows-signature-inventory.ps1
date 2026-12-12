@@ -57,7 +57,14 @@ function Get-GeneratedPeInputs([string]$ScriptPath) {
         throw "Generated NSIS script is missing: $script"
     }
     $defines = @{}
-    $lines = Get-Content -LiteralPath $script
+    $lines = @(Get-Content -LiteralPath $script)
+    # Tauri 2.13 puts the File instructions in this sibling include and the
+    # source paths in installer.nsi. Verify the bytes the installer embeds.
+    if ($lines -cnotcontains '!include "webview2.nsh"' -or
+        $lines -cnotcontains '!define INSTALLWEBVIEW2MODE "offlineInstaller"') {
+        throw "Expected the offline WebView2 installer section."
+    }
+    $lines += Get-Content -LiteralPath (Join-Path (Split-Path -Parent $script) "webview2.nsh")
     foreach ($line in $lines) {
         $match = [regex]::Match($line, '^\s*!define\s+([A-Za-z0-9_]+)\s+"([^"]*)"\s*$')
         if ($match.Success) { $defines[$match.Groups[1].Value] = $match.Groups[2].Value }
@@ -85,9 +92,6 @@ function Get-Disposition([string]$Name) {
     if ($Name -cmatch '^BatCave\.Monitor_.+_x64-setup\.exe$') {
         return "generated_signed"
     }
-    if (@($contract.third_party_resigned_files.name) -ccontains $Name) {
-        return "third_party_resigned"
-    }
     if ($contract.upstream_files -ccontains $Name) {
         return "upstream_preserved"
     }
@@ -95,7 +99,7 @@ function Get-Disposition([string]$Name) {
 }
 
 function Test-ExpectedSubject([string]$Disposition, [string]$Subject) {
-    if ($Disposition -in @("batcave_signed", "generated_signed", "third_party_resigned")) {
+    if ($Disposition -in @("batcave_signed", "generated_signed")) {
         return $Subject -cmatch '^CN=Albert Najjar(?:,|$)'
     }
     foreach ($pattern in $contract.upstream_publishers) {
@@ -119,7 +123,10 @@ foreach ($candidate in ($allPaths | Sort-Object)) {
         throw "Packaged PE is missing: $candidate"
     }
     # Match release staging names while verifying the original packaged path.
-    $name = [System.IO.Path]::GetFileName($candidate).Replace(' ', '.')
+    $name = [System.IO.Path]::GetFileName($candidate)
+    if ($name -cmatch '^BatCave Monitor_.+_x64-setup\.exe$') {
+        $name = $name.Replace(' ', '.')
+    }
     if ($name -ceq "MicrosoftEdgeWebView2RuntimeInstallerX64.exe") {
         $name = "MicrosoftEdgeWebView2RuntimeInstaller.exe"
     }
@@ -142,21 +149,6 @@ foreach ($candidate in ($allPaths | Sort-Object)) {
     }
     if (-not (Test-ExpectedSubject $disposition $signature.SignerCertificate.Subject)) {
         throw "Packaged PE $name has unexpected publisher $($signature.SignerCertificate.Subject)."
-    }
-    $originalSha256 = $null
-    if ($disposition -ceq "third_party_resigned") {
-        $sourceContracts = @(
-            $contract.third_party_resigned_files | Where-Object { $_.name -ceq $name }
-        )
-        if ($sourceContracts.Count -ne 1 -or
-            $sourceContracts[0].source_sha256 -cnotmatch '^[0-9a-f]{64}$') {
-            throw "Packaged re-signed PE $name does not have one exact source contract."
-        }
-        $originalSha256 = "sha256:$($sourceContracts[0].source_sha256)"
-        $signedDigest = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($signedDigest -ceq $sourceContracts[0].source_sha256) {
-            throw "Packaged re-signed PE $name still matches its unsigned source bytes."
-        }
     }
 
     $digest = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -193,7 +185,7 @@ foreach ($candidate in ($allPaths | Sort-Object)) {
         name = $name
         sha256 = "sha256:$((Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant())"
         disposition = $disposition
-        original_sha256 = $originalSha256
+        original_sha256 = $null
         publisher_subject = $signature.SignerCertificate.Subject
         certificate_sha256 = "sha256:$(Get-CertificateSha256 $signature.SignerCertificate)"
         rfc3161_timestamp_utc = $timestamp
@@ -203,19 +195,17 @@ foreach ($candidate in ($allPaths | Sort-Object)) {
     })
 }
 
-$required = @(
-    "Microsoft.AI.Foundry.Local.Core.dll",
-    "batcave-collector-service.exe",
-    "batcave-monitor-cli.exe",
-    "batcave-monitor.exe",
-    "onnxruntime-genai.dll",
-    "onnxruntime.dll"
-)
+$required = @($contract.batcave_owned_files | Where-Object { $_ -cne "uninstall.exe" })
 if ($Phase -ceq "final") {
     $required += @("MicrosoftEdgeWebView2RuntimeInstaller.exe", "uninstall.exe")
-    if (-not ($records.name | Where-Object { $_ -cmatch '^BatCave\.Monitor_.+_x64-setup\.exe$' })) {
-        throw "Final signature inventory is missing the versioned NSIS installer."
+    $installers = @($records.name | Where-Object { $_ -cmatch '^BatCave\.Monitor_.+_x64-setup\.exe$' })
+    if ($installers.Count -ne 1) {
+        throw "Final signature inventory requires exactly one versioned NSIS installer."
     }
+    $required += $installers
+}
+if ($records.Count -ne $required.Count) {
+    throw "$Phase signature inventory must contain exactly $($required.Count) files."
 }
 foreach ($name in $required) {
     if ($records.name -cnotcontains $name) {

@@ -9,8 +9,8 @@ export interface MachineInfo {
   os: string | null;
   processor: string | null;
   physical_cores: number | null;
-  logical_cores: number;
-  boot_time_s: number;
+  logical_cores: number | null;
+  boot_time_s: number | null;
 }
 
 export type ProcessAtSample = {

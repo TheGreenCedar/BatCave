@@ -12,27 +12,27 @@
     "required_role": "Artifact Signing Certificate Profile Signer",
     "azure_login": {
       "repository": "Azure/login",
-      "version": "v3.0.0",
-      "commit": "532459ea530d8321f2fb9bb10d1e0bcf23869a43"
+      "version": "v3.1.0",
+      "commit": "a641126d1b8aa4d1fa005f4f92df94a3a4c4c906"
     }
   },
   "client_packages": [
     {
       "id": "Microsoft.ArtifactSigning.Client",
-      "version": "1.0.128",
-      "url": "https://api.nuget.org/v3-flatcontainer/microsoft.artifactsigning.client/1.0.128/microsoft.artifactsigning.client.1.0.128.nupkg",
-      "sha256": "74bd7d27e6ce1051409c38d9b46bc8df0400ecd643d51ffbf2ac00869061e40b"
+      "version": "1.0.151",
+      "url": "https://api.nuget.org/v3-flatcontainer/microsoft.artifactsigning.client/1.0.151/microsoft.artifactsigning.client.1.0.151.nupkg",
+      "sha256": "35375a4bc4e1102da729fc3d8d9925f774c3baae6b8b7ff6398d948ca9ab0d8a"
     },
     {
       "id": "Microsoft.Windows.SDK.BuildTools",
-      "version": "10.0.26100.8249",
-      "url": "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.26100.8249/microsoft.windows.sdk.buildtools.10.0.26100.8249.nupkg",
-      "sha256": "1628c77d21ed187c4db998b37b18e267a7f092ae755589e21110c14260b14960"
+      "version": "10.0.28000.3231",
+      "url": "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.28000.3231/microsoft.windows.sdk.buildtools.10.0.28000.3231.nupkg",
+      "sha256": "8a4264ae5b6294fbe74718f954fe276a5ee88c0df2b2483a6e5f53ce2be963d0"
     }
   ],
   "paths": {
     "artifact_signing_dlib": "Microsoft.ArtifactSigning.Client/bin/x64/Azure.CodeSigning.Dlib.dll",
-    "signtool": "Microsoft.Windows.SDK.BuildTools/bin/10.0.26100.0/x64/signtool.exe"
+    "signtool": "Microsoft.Windows.SDK.BuildTools/bin/10.0.28000.0/x64/signtool.exe"
   },
   "timestamp": {
     "protocol": "rfc3161",
@@ -46,21 +46,10 @@
     "uninstall.exe"
   ],
   "upstream_publishers": ["^CN=Microsoft Corporation(?:,|$)", "^CN=Microsoft Windows(?:,|$)"],
-  "upstream_files": [
-    "MicrosoftEdgeWebView2RuntimeInstaller.exe",
-    "onnxruntime-genai.dll",
-    "onnxruntime.dll"
-  ],
+  "upstream_files": ["MicrosoftEdgeWebView2RuntimeInstaller.exe"],
   "upstream_primary_signature_exception": {
     "name": "MicrosoftEdgeWebView2RuntimeInstaller.exe",
     "sha256": "00e9d4b9a1fc262393234092f4aa5ec565479caed2801d2df01634a7429674eb",
     "signature_index": 0
-  },
-  "third_party_resigned_files": [
-    {
-      "name": "Microsoft.AI.Foundry.Local.Core.dll",
-      "source": "foundry-local-sdk 1.2.0",
-      "source_sha256": "316a50a492180b192c2cae06f791bbe8c6e66c096a7415c642a599d1735666ea"
-    }
-  ]
+  }
 }

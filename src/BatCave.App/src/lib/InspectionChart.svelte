@@ -91,14 +91,15 @@
       {@const peak = "peak" in plot ? plot.peak : undefined}
       <div class="track" class:open>
         <button type="button" class="history-row" aria-expanded={open}
-          aria-label={name+" history"} aria-describedby={"history-value-"+plot.metric}
+          aria-describedby={"history-value-"+plot.metric}
           title={info.title || name} onclick={() => toggle(plot.metric)}>
           <span class="metric">
             {#if open}<ArrowsInSimple size={15} aria-hidden="true"/>{:else}<ArrowsOutSimple size={15} aria-hidden="true"/>{/if}
-            {plot.name}
+            {#if plot.name === "I/O"}<span class="visually-hidden">Read/write </span>{/if}
+            {plot.name}<span class="visually-hidden"> history</span>
             {#if plot.metric === "cpu" && source.kind === "workload"}<small>100% = 1 core</small>{/if}
           </span>
-          <span class="readings" id={"history-value-"+plot.metric}>
+          <span class="readings" aria-hidden="true" id={"history-value-"+plot.metric}>
             {#if open && peak?.value != null}<small>Peak {peak.quality === "native" ? "" : "≈"}{plot.scale(peak.value)}</small>{/if}
             {#if info.quality}<small>{info.quality}</small>{/if}
             {#each series as line}

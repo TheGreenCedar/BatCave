@@ -917,7 +917,9 @@ mod tests {
             ),
         ]);
         let first_zero = raw
-            .chunks_exact(512)
+            .as_chunks::<512>()
+            .0
+            .iter()
             .position(|block| block.iter().all(|byte| *byte == 0))
             .expect("fixture tar has an end marker")
             * 512;

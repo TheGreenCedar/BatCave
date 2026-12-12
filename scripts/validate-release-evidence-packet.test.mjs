@@ -336,39 +336,33 @@ test("rejects an arbitrary real signer identity and updater key", () => {
 test("rejects a BatCave publisher relabeled as preserved upstream code", () => {
   const packet = releaseEvidence();
   packet.assets[0].signatures.authenticode.files[0].disposition = "upstream_preserved";
-  assert.throws(() => validateReleaseEvidencePacket(packet), /trusted upstream publisher/u);
+  assert.throws(() => validateReleaseEvidencePacket(packet), /invalid signing disposition/u);
 });
 
-test("accepts only the pinned unsigned Foundry Core input as third-party re-signed code", () => {
+test("allows only the WebView installer to retain a Microsoft signature", () => {
   const packet = releaseEvidence();
   const signature = packet.assets[0].signatures.authenticode;
-  signature.files.push({
-    name: "Microsoft.AI.Foundry.Local.Core.dll",
+  const webView = {
+    ...signature.files[0],
+    name: "MicrosoftEdgeWebView2RuntimeInstaller.exe",
     sha256: `sha256:${"e".repeat(64)}`,
-    disposition: "third_party_resigned",
-    original_sha256: "sha256:316a50a492180b192c2cae06f791bbe8c6e66c096a7415c642a599d1735666ea",
-    subject: signature.subject,
-    certificate_sha256: signature.identity,
-    rfc3161_timestamp_utc: signature.rfc3161_timestamp_utc,
-    verified: true,
-  });
-  signature.files.sort((left, right) => left.name.localeCompare(right.name));
+    disposition: "upstream_preserved",
+    subject: "CN=Microsoft Corporation",
+    certificate_sha256: `sha256:${"c".repeat(64)}`,
+  };
+  signature.files.push(webView);
   assert.equal(validateReleaseEvidencePacket(packet), packet);
 
-  const drifted = structuredClone(packet);
-  drifted.assets[0].signatures.authenticode.files.find(
-    ({ name }) => name === "Microsoft.AI.Foundry.Local.Core.dll",
-  ).original_sha256 = `sha256:${"f".repeat(64)}`;
-  assert.throws(() => validateReleaseEvidencePacket(drifted), /exact unsigned Foundry Core/u);
-
-  const unrelated = structuredClone(packet);
-  unrelated.assets[0].signatures.authenticode.files.find(
-    ({ name }) => name === "Microsoft.AI.Foundry.Local.Core.dll",
-  ).name = "unrelated.dll";
-  unrelated.assets[0].signatures.authenticode.files.sort((left, right) =>
-    left.name.localeCompare(right.name),
-  );
-  assert.throws(() => validateReleaseEvidencePacket(unrelated), /exact unsigned Foundry Core/u);
+  for (const [change, error] of [
+    [{ subject: signature.subject }, /trusted upstream publisher/u],
+    [{ original_sha256: webView.sha256 }, /must be null/u],
+    [{ name: "unexpected.dll" }, /unexpected PE/u],
+    [{ ...signature.files[0], name: "unexpected.dll", disposition: "batcave_signed" }, /unexpected PE/u],
+  ]) {
+    const invalid = structuredClone(packet);
+    Object.assign(invalid.assets[0].signatures.authenticode.files[1], change);
+    assert.throws(() => validateReleaseEvidencePacket(invalid), error);
+  }
 });
 
 test("records failed and blocked outcomes without declaring a release pass", () => {
@@ -538,6 +532,7 @@ const FIELD_FAILURES = [
       packet.assets[0].public_url =
         "https://github.com/TheGreenCedar/BatCave/releases/download/v0.0.0-evidence.1/batcave-monitor.exe";
       packet.assets[0].signatures.authenticode.files[0].name = "batcave-monitor.exe";
+      packet.assets[0].signatures.authenticode.files[0].disposition = "batcave_signed";
       delete packet.assets[0].signatures.tauri_updater;
       packet.platform.package.asset_name = "batcave-monitor.exe";
     },
