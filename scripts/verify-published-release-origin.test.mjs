@@ -53,6 +53,8 @@ test("publication and manual rechecks share read-only observers with separate ve
   const release = fs.readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
   const verifier = fs.readFileSync(new URL("../.github/workflows/verify-published-release.yml", import.meta.url), "utf8");
   assert.match(release, /needs: \[prepare, finalize\][\s\S]*uses: \.\/\.github\/workflows\/verify-published-release.yml/);
+  // One Windows build is deliberately skipped. The default success() would skip this job too.
+  assert.match(release, /post_public_verification:[\s\S]*?!cancelled\(\) && needs\.finalize\.result == 'success' && needs\.prepare\.outputs\.publish == 'true'/);
   assert.match(release, /release_run_id: \$\{\{ format\('\{0\}', github.run_id\) \}\}/);
   assert.match(verifier, /workflow_dispatch:[\s\S]*workflow_call:/);
   assert.match(verifier, /if: github.ref == 'refs\/heads\/main'/);

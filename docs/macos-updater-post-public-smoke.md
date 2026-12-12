@@ -6,7 +6,20 @@ The macOS updater observer then verifies the Tauri updater signature with the pu
 
 The retained JSON is `macos_updater_post_public_observation`, not release evidence. It records only the public release and asset identity, the bounded checks that passed, and explicit limitations. The updater archive is staging-only: this job does not install or launch the app, recheck Developer ID/notarization/stapling at the staged destination, exercise settings, telemetry, degradation, or A-to-B updating, or produce a native receipt or #98 packet. It does not touch the DMG path; the rejected DiskImages descriptor/path fallback remains rejected.
 
-Run the focused contracts on macOS with:
+## GitHub release signatures
+
+GitHub signs the release statement separately from the build. The private verifier uses a snapshot from [GitHub CLI](https://cli.github.com/manual/gh_attestation_trusted-root) for that signature. The December 12, 2026 snapshot includes the timestamp signer valid from November 20. The desktop app does not use this file.
+
+When GitHub rotates certificates, export the verified GitHub root from the repository root, review the changed certificates and validity dates, then verify a release from each side of the rotation. Keep the public Sigstore build verification separate.
+
+```sh
+gh attestation trusted-root | jq -se '
+  map(select(.certificateAuthorities[0].subject.organization == "GitHub, Inc.")) |
+  if length == 1 then .[0] else error("Expected one GitHub trust root") end
+' > github-trusted-root.json && mv github-trusted-root.json src/BatCave.App/src-tauri/src/bin/batcave-install-smoke/
+```
+
+Run the focused contracts on macOS.
 
 ```sh
 cargo test --locked --manifest-path src/BatCave.App/src-tauri/Cargo.toml \
