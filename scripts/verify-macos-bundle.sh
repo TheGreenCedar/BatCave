@@ -87,6 +87,13 @@ verify_app() {
   executable_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
   executable="$candidate/Contents/MacOS/$executable_name"
   [[ -f "$executable" ]] || { echo "Missing app executable: $executable" >&2; return 1; }
+  local binary
+  for binary in "$candidate"/Contents/MacOS/*; do
+    if [[ "$binary" != "$executable" && "${binary##*/}" != batcave-monitor-cli ]]; then
+      echo "Unexpected executable in macOS bundle: $binary" >&2
+      return 1
+    fi
+  done
 
   bundle_short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
   bundle_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
@@ -198,7 +205,7 @@ if [[ "$mode" == "release" ]]; then
   signed_archive="$verification_workspace/verified.app.tar.gz"
   cargo run --quiet --locked \
     --manifest-path "$repo_root/src/BatCave.App/src-tauri/Cargo.toml" \
-    --bin batcave-verify-updater-signature -- \
+    --features updater-verifier --bin batcave-verify-updater-signature -- \
     "${updater_archives[0]}" "${updater_archives[0]}.sig" "$tauri_config" "$signed_archive"
   updater_archive="$signed_archive"
 fi

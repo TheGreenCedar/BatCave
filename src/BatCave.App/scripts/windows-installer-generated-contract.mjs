@@ -26,6 +26,11 @@ assert.doesNotMatch(
 );
 
 const install = section(generated, "\nSection Install", "SectionEnd");
+assert.doesNotMatch(install, /batcave-monitor-cli\.exe|batcave-verify-updater-signature\.exe/iu);
+assert.match(
+  install,
+  /File \/a "\/oname=batcave-collector-service\.exe" ".*\\batcave-collector-service\.exe"/u,
+);
 const preinstall = install.indexOf("!insertmacro NSIS_HOOK_PREINSTALL");
 const copy = install.indexOf('File "${MAINBINARYSRCPATH}"');
 const postinstall = install.indexOf("!insertmacro NSIS_HOOK_POSTINSTALL");

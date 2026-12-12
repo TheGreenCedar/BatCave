@@ -136,7 +136,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Build the fixed updater-signature verifier
-        run: cargo build --quiet --locked --manifest-path src/BatCave.App/src-tauri/Cargo.toml --bin batcave-verify-updater-signature
+        run: cargo build --quiet --locked --manifest-path src/BatCave.App/src-tauri/Cargo.toml --features updater-verifier --bin batcave-verify-updater-signature
 
       - name: Verify and exercise the published Linux AppImage
         env:

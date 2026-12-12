@@ -1088,7 +1088,7 @@ impl ParentObservedFile {
 }
 
 fn mark_handle_for_delete(handle: &File, label: &str) -> Result<(), String> {
-    let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+    let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
     if unsafe {
         SetFileInformationByHandle(
             handle.as_raw_handle() as HANDLE,

@@ -133,7 +133,7 @@ try {
             exit $LASTEXITCODE
         }
 
-        $runtimeBuildArgs = @("build", "--manifest-path", $cargoManifest, "--bin", "batcave-collector-service")
+        $runtimeBuildArgs = @("build", "--manifest-path", $cargoManifest, "--features", "windows-service", "--bin", "batcave-collector-service")
         if (-not $BenchmarkGate.IsPresent) {
             $runtimeBuildArgs += @("--bin", "batcave-monitor-cli")
         }

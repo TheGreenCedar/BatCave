@@ -42,7 +42,7 @@ function assertExactLine(source, line, count = 1) {
 
 test("Windows bundle packages the collector service beside the asInvoker desktop", async () => {
   const config = JSON.parse(await text("tauri.windows.conf.json"));
-  assert.equal(config.build, undefined);
+  assert.deepEqual(config.build, { features: ["windows-service"] });
   assert.equal(config.bundle.resources, undefined);
   assert.equal(config.bundle.windows.nsis.compression, "none");
   assert.equal(config.bundle.windows.nsis.installMode, "perMachine");
@@ -257,7 +257,7 @@ test("installer owns one recorded Start projection and GUI startup creates none"
     assert.ok(ownership.includes(`"${fixedName}"`), `missing fixed ownership leaf ${fixedName}`);
   }
   assert.match(ownership, /NT_FILE_CREATE/u);
-  assert.match(ownership, /ReplaceIfExists = false/u);
+  assert.match(ownership, /ReplaceIfExists = 0;/u);
   assert.match(ownership, /FILE_LIST_DIRECTORY \| FILE_READ_ATTRIBUTES \| READ_CONTROL/u);
   const ensure = between(ownership, "fn ensure(&self)", "fn remove(&self)");
   const freshCreation = ensure.slice(ensure.indexOf("let mut leaf ="));
@@ -317,7 +317,7 @@ test("Windows installer matches the reviewed Tauri 2.13.0 template and exports s
   const installerTemplate = await text("windows/installer-template.nsi");
   assert.equal(
     createHash("sha256").update(installerTemplate).digest("hex"),
-    "6ba3c387dfadde70d8bd40c07ee3a867f7a736bc546fa70ce151db2f9b263174",
+    "c8699932702142ca557fd1106667e9aab4b5a1b7b3ad8204bb0d806ca34e5b2a",
     "compare with the upstream commit recorded in the template and review every change before repinning",
   );
   const guiExport = [

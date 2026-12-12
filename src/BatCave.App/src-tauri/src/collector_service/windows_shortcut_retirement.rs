@@ -496,7 +496,7 @@ impl StartEntryRoots {
         let mut buffer = vec![0_usize; size.div_ceil(size_of::<usize>())];
         let rename = buffer.as_mut_ptr().cast::<FILE_RENAME_INFO>();
         unsafe {
-            (*rename).Anonymous.ReplaceIfExists = false;
+            (*rename).Anonymous.ReplaceIfExists = 0;
             (*rename).RootDirectory = self.programs_directory().handle.raw();
             (*rename).FileNameLength = (name.len() * size_of::<u16>()) as u32;
             ptr::copy_nonoverlapping(name.as_ptr(), (*rename).FileName.as_mut_ptr(), name.len());
@@ -744,7 +744,7 @@ fn create_start_file_with_security(
     let (info, identity) = match result {
         Ok(info) => info,
         Err(primary) => {
-            let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+            let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
             if unsafe {
                 SetFileInformationByHandle(
                     handle.raw(),
@@ -892,7 +892,7 @@ impl PinnedShortcut {
     }
 
     fn mark_for_deletion(&self) -> Result<(), String> {
-        let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+        let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
         if unsafe {
             SetFileInformationByHandle(
                 self.handle.raw(),

@@ -1,4 +1,5 @@
 {
+  "build": { "features": ["windows-service"] },
   "bundle": {
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],

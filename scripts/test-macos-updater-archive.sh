@@ -355,7 +355,7 @@ PY
 
 signature_command=(cargo run --quiet --locked
   --manifest-path "$repo_root/src/BatCave.App/src-tauri/Cargo.toml"
-  --bin batcave-verify-updater-signature --)
+  --features updater-verifier --bin batcave-verify-updater-signature --)
 "${signature_command[@]}" \
   "$workspace/signed.app.tar.gz" "$workspace/signed.app.tar.gz.sig" \
   "$workspace/tauri.conf.json" "$workspace/verified-copy.app.tar.gz"

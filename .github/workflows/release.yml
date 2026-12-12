@@ -181,7 +181,7 @@ jobs:
       - run: node scripts/verify-release-version.mjs "${{ needs.prepare.outputs.tag }}"
 
       - name: Build Windows CLI and collector service
-        run: cargo build --locked --release --manifest-path src/BatCave.App/src-tauri/Cargo.toml --bin batcave-collector-service --bin batcave-monitor-cli
+        run: cargo build --locked --release --manifest-path src/BatCave.App/src-tauri/Cargo.toml --features windows-service --bin batcave-collector-service --bin batcave-monitor-cli
 
       - name: Bundle Windows with updater signing
         working-directory: src/BatCave.App
@@ -199,7 +199,7 @@ jobs:
         run: |
           $installer = @(Get-ChildItem -LiteralPath src/BatCave.App/src-tauri/target/release/bundle/nsis -Filter *.exe)
           if ($installer.Count -ne 1) { throw "Expected exactly one NSIS installer." }
-          cargo run --quiet --locked --manifest-path src/BatCave.App/src-tauri/Cargo.toml --bin batcave-verify-updater-signature -- $installer[0].FullName "$($installer[0].FullName).sig" src/BatCave.App/src-tauri/tauri.conf.json "${{ runner.temp }}/verified-installer.exe"
+          cargo run --quiet --locked --manifest-path src/BatCave.App/src-tauri/Cargo.toml --features updater-verifier --bin batcave-verify-updater-signature -- $installer[0].FullName "$($installer[0].FullName).sig" src/BatCave.App/src-tauri/tauri.conf.json "${{ runner.temp }}/verified-installer.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Collect Windows distributables
@@ -538,7 +538,7 @@ jobs:
           [[ "${#dmgs[@]}" -eq 1 && "${#archives[@]}" -eq 1 ]] || { echo "Expected one DMG and updater archive." >&2; exit 1; }
           bash scripts/remove-macos-dmg-volume-icon.sh "${dmgs[0]}"
           verified="${RUNNER_TEMP}/verified.app.tar.gz"
-          cargo run --quiet --locked --manifest-path src/BatCave.App/src-tauri/Cargo.toml --bin batcave-verify-updater-signature -- "${archives[0]}" "${archives[0]}.sig" src/BatCave.App/src-tauri/tauri.conf.json "${verified}"
+          cargo run --quiet --locked --manifest-path src/BatCave.App/src-tauri/Cargo.toml --features updater-verifier --bin batcave-verify-updater-signature -- "${archives[0]}" "${archives[0]}.sig" src/BatCave.App/src-tauri/tauri.conf.json "${verified}"
           bash scripts/verify-macos-bundle.sh --mode adhoc --updater-archive "${verified}"
 
       - name: Collect macOS distributables

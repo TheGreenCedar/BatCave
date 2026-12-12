@@ -403,10 +403,8 @@ Section Install
     File /a "/oname={{this.[1]}}" "{{no-escape @key}}"
   {{/each}}
 
-  ; Copy external binaries
-  {{#each binaries}}
-    File /a "/oname={{this}}" "{{no-escape @key}}"
-  {{/each}}
+  ; The CLI is a standalone download. Only the service is installed beside the GUI.
+  File /a "/oname=batcave-collector-service.exe" "..\..\batcave-collector-service.exe"
 
   ; Create file associations
   {{#each file_associations as |association| ~}}
@@ -561,10 +559,7 @@ Section Uninstall
     Delete "$INSTDIR\\{{this.[1]}}"
   {{/each}}
 
-  ; Delete external binaries
-  {{#each binaries}}
-    Delete "$INSTDIR\\{{this}}"
-  {{/each}}
+  Delete "$INSTDIR\batcave-collector-service.exe"
 
   ; Delete app associations
   {{#each file_associations as |association| ~}}

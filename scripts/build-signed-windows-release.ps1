@@ -50,6 +50,7 @@ Invoke-Checked "npm" @(
 ) $appRoot
 Invoke-Checked "cargo" @(
     "build", "--locked", "--release", "--manifest-path", (Join-Path $tauriRoot "Cargo.toml"),
+    "--features", "windows-service,updater-verifier",
     "--bin", "batcave-collector-service", "--bin", "batcave-monitor-cli",
     "--bin", "batcave-verify-updater-signature"
 ) $repoRoot
@@ -71,7 +72,7 @@ $uninstaller = Join-Path $evidenceRoot "uninstall.exe"
 $env:BATCAVE_UNINSTALLER_EXPORT_PATH = $uninstaller
 $env:BATCAVE_SIGNED_GUI_EXPORT_PATH = Join-Path $evidenceRoot "batcave-monitor.exe"
 Invoke-Checked "npm" @(
-    "run", "tauri", "--", "bundle", "--config", $releaseConfig, "--ci"
+    "run", "tauri", "--", "bundle", "--config", $releaseConfig, "--features", "windows-service", "--ci"
 ) $appRoot
 
 # Tauri restores the unpatched GUI after bundling; distribute the signed package bytes.

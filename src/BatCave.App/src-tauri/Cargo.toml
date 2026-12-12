@@ -9,10 +9,13 @@ default-run = "batcave-monitor"
 
 [features]
 default = []
+windows-service = []
+updater-verifier = ["dep:minisign-verify"]
 private-windows-lifecycle-proof = ["dep:uiautomation"]
 private-windows-lifecycle-public-rc6-stable = ["private-windows-lifecycle-proof"]
 private-windows-lifecycle-service-fixtures = []
 private-release-verifier = [
+    "updater-verifier",
     "dep:flate2",
     "dep:reqwest",
     "dep:sigstore-verify",
@@ -26,6 +29,17 @@ private-release-verifier = [
 [lib]
 name = "batcave_monitor_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+# Tauri packages every enabled binary under src/bin.
+[[bin]]
+name = "batcave-collector-service"
+path = "src/bin/batcave-collector-service.rs"
+required-features = ["windows-service"]
+
+[[bin]]
+name = "batcave-verify-updater-signature"
+path = "src/bin/batcave-verify-updater-signature.rs"
+required-features = ["updater-verifier"]
 
 [[bin]]
 name = "batcave-install-smoke"
@@ -48,7 +62,7 @@ tauri-build = { version = "2.8.0", features = [] }
 [dependencies]
 base64 = "0.23.1"
 flate2 = { version = "1.1.11", optional = true }
-minisign-verify = "0.3.2"
+minisign-verify = { version = "0.3.2", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"

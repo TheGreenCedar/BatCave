@@ -1914,7 +1914,7 @@ mod native {
                 return Err(format!("{context}_identity_invalid"));
             }
         }
-        let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+        let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
         if unsafe {
             SetFileInformationByHandle(
                 file.raw(),
@@ -2234,7 +2234,7 @@ mod native {
             return Err("collector_service_legacy_cli_residue_untrusted".to_string());
         }
 
-        let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+        let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
         if unsafe {
             SetFileInformationByHandle(
                 file.raw(),
