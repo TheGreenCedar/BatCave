@@ -97,7 +97,9 @@ function currentSampleLabel(
 }
 
 function linuxNetworkImpact(message: string): string {
-  if (/permission[ _]denied|operation not permitted|access denied|as root|root user/i.test(message)) {
+  if (
+    /permission[ _]denied|operation not permitted|access denied|as root|root user/i.test(message)
+  ) {
     return "Linux denied permission to trace network traffic. Ask an administrator to allow bpftrace.";
   }
   if (message.includes("bpftrace_not_found")) {

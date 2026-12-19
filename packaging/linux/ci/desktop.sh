@@ -6,7 +6,7 @@ case $1 in
   fedora)
     base=registry.fedoraproject.org/fedora:45
     (cd candidate/fedora && sha256sum -c SHA256SUMS)
-    package=(candidate/fedora/RPMS/x86_64/*.rpm)
+    package=(candidate/fedora/RPMS/x86_64/batcave-monitor-[0-9]*.x86_64.rpm)
     install='dnf -y install /candidate.rpm dbus-daemon xorg-x11-server-Xvfb python3-dbus python3-gobject-base at-spi2-core xdotool dejavu-sans-fonts'
     ;;
   bookworm|trixie|noble|resolute)
