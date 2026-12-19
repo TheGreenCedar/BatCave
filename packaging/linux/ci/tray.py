@@ -62,6 +62,8 @@ def inspect_menu(bus, action):
     if props["Status"] != "Active":
         raise ValueError(f"Inactive tray item: {props['Status']}")
     icon = Path(props["IconName"])
+    if not icon.is_absolute():
+        icon = Path(props["IconThemePath"]) / (icon.name + ".png")
     with icon.open("rb") as png:
         if png.read(8) != b"\x89PNG\r\n\x1a\n":
             raise ValueError(f"Invalid tray PNG: {icon}")
