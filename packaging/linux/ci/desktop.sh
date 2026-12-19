@@ -6,7 +6,7 @@ case $1 in
   fedora)
     base=registry.fedoraproject.org/fedora:45
     (cd candidate/fedora && sha256sum -c SHA256SUMS)
-    package=(candidate/fedora/RPMS/x86_64/*.rpm)
+    package=(candidate/fedora/RPMS/x86_64/batcave-monitor-[0-9]*.x86_64.rpm)
     install='dnf -y install /candidate.rpm dbus-daemon xorg-x11-server-Xvfb python3-dbus python3-gobject-base at-spi2-core xdotool dejavu-sans-fonts'
     ;;
   bookworm|trixie|noble|resolute)
@@ -25,7 +25,7 @@ context=$(mktemp -d)
 cp "$package" "$context/"
 # Keep the app offline and isolate it from the runner checkout and credentials.
 {
-  printf 'FROM %s\nCOPY %s /candidate.%s\nRUN %s\n' "$base" "${package##*/}" "${package##*.}" "$install"
+  printf 'FROM %s\nCOPY %s /candidate.%s\nRUN %s && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix\n' "$base" "${package##*/}" "${package##*.}" "$install"
 } | docker build -t desktop -f - "$context"
 docker run --rm --network none --shm-size=1g --user "nobody:$(id -g)" \
   -v "$PWD/packaging/linux/ci:/tests:ro" -v "$PWD/desktop:/evidence" \
