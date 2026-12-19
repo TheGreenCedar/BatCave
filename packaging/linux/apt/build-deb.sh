@@ -62,7 +62,7 @@ Maintainer: TheGreenCedar <TheGreenCedar@users.noreply.github.com>
 
 Package: batcave-monitor
 Architecture: amd64
-Depends: ${shlibs:Depends}, hicolor-icon-theme
+Depends: ${shlibs:Depends}, hicolor-icon-theme, libayatana-appindicator3-1
 Description: Trace resource usage spikes to individual processes
  Inspect local CPU, memory, disk and network activity, including recent history.
  Includes BatCave Monitor and its command-line benchmark tool.

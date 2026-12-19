@@ -26,6 +26,7 @@ BuildRequires:  pkgconfig(ayatana-appindicator3-0.1)
 BuildRequires:  desktop-file-utils
 BuildRequires:  appstream
 Requires:       hicolor-icon-theme
+Requires:       libayatana-appindicator-gtk3
 # Optional per-process network setup requests authorization from the desktop.
 Recommends:     polkit
 Recommends:     python3

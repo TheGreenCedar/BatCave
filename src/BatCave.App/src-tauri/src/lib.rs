@@ -317,13 +317,46 @@ fn validate_process_icon_request(
     Ok(())
 }
 
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        #[cfg(target_os = "linux")]
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    use tauri::{menu::MenuBuilder, tray::TrayIconBuilder};
+
+    let menu = MenuBuilder::new(app)
+        .text("tray-show", "Show BatCave")
+        .text("tray-hide", "Hide BatCave")
+        .text("tray-quit", "Quit")
+        .build()?;
+    let mut tray = TrayIconBuilder::with_id("batcave-monitor").menu(&menu);
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.on_menu_event(|app, event| match event.id().as_ref() {
+        "tray-show" => show_main_window(app),
+        "tray-hide" => {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide();
+            }
+        }
+        "tray-quit" => app.exit(0),
+        _ => {}
+    })
+    .build(app)?;
+    Ok(())
+}
+
 pub fn run() -> Result<(), String> {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            show_main_window(app);
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
@@ -333,6 +366,10 @@ pub fn run() -> Result<(), String> {
                 return Err(std::io::Error::other("runtime_state_already_managed").into());
             }
             app.manage(desktop_probe::DesktopProbe::from_env().map_err(std::io::Error::other)?);
+            #[cfg(target_os = "linux")]
+            if let Err(error) = setup_tray(app.handle()) {
+                eprintln!("tray_setup_failed:{error}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
