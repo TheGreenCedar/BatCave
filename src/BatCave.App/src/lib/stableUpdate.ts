@@ -43,10 +43,12 @@ export class StableUpdateController<T extends VersionedInstallableUpdateResource
 
   async check(installKind: string, onChange: StateListener): Promise<void> {
     if (this.current.status === "restart_required") return;
-    if (installKind === "deb") {
+    if (installKind === "deb" || installKind === "rpm") {
       this.publish(
         "current",
-        "Debian packages update through your package manager or a downloaded .deb release.",
+        installKind === "rpm"
+          ? "Use DNF or your software center to update the BatCave RPM."
+          : "Debian packages update through your package manager or a downloaded .deb release.",
         onChange,
       );
       return;

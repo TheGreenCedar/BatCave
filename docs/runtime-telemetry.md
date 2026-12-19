@@ -78,7 +78,16 @@ ETW event/buffer callback age is delivery freshness, not proof that `ProcessTrac
 
 - Aggregate CPU, kernel CPU, logical CPU deltas, memory, swap, block-device I/O totals/rates, and interface network totals/rates.
 - Process identity, PID, parent PID, start time, RSS/private memory, virtual memory, process I/O totals, thread count, and file descriptor count.
-Linux process-network attribution is optional. It uses `bpftrace`/eBPF entry and return probes on `__sock_sendmsg` and `sock_recvmsg`. bpftrace 0.22.0 or newer is required for synchronous map iteration across probes, keyed existence checks, and controlled map printing on exit. The send probe follows the syscall path because the `sock_sendmsg` wrapper is unused on some supported kernels.
+
+Linux process-network attribution is optional. System network totals remain available without it. The collector uses `bpftrace` 0.22.0 or newer for synchronous map iteration, keyed existence checks and controlled map printing on exit. Standard collection probes `__sock_sendmsg` and `sock_recvmsg`. Some kernels bypass the `sock_sendmsg` wrapper.
+
+#### Fedora setup
+
+Open **Collection limited → Enable per-app network** in a normal desktop session. Fedora asks for administrator approval through polkit. The prompt can name Python 3 because the app runs an embedded helper with the system interpreter in isolated mode. BatCave itself keeps standard access.
+
+The helper checks kernel symbols, then uses Fedora’s configured DNF repositories to install or update `bpftrace` if needed. The package remains installed. No permanent tracing permission or startup service is added. Each new BatCave session needs fresh approval when standard access is insufficient. If you quit during a package transaction, DNF can finish it. Closing the app closes the helper’s control pipe and stops its probe.
+
+The helper uses the same fixed probe and selects the `sock_sendmsg` pair only when `__sock_sendmsg` is absent. Setup requires validated intervals containing both directions of a local UDP transfer by the helper. Its own traffic is excluded from app rates. A missing probe, denied request or failed verification leaves standard monitoring available. A restricted launcher with `NoNewPrivs` prevents the approval prompt. Reopen the AppImage from the normal desktop session.
 
 Each entry clears orphaned per-thread family state before accepting IPv4 or IPv6. A missed return therefore cannot attribute later Unix-domain traffic as IP traffic or consume attribution capacity.
 
@@ -185,7 +194,7 @@ The runtime publishes the resolved path through `environment.data_directory`. Th
 The [current-user state ownership and retention contract](current-user-state.md) defines the files below this path, their permissions, failure behavior, retention limits, and manual-cleanup boundary.
 
 - Windows reports `nsis` only when the current executable directory matches Tauri's `BatCave Monitor` uninstall-registry location; unmatched release executables are `portable`, and debug binaries running from a development output directory are `development`. If the executable path or required registry evidence cannot be read, the package state is `unknown` rather than fabricated as portable.
-- Linux reports `appimage` from the AppImage runtime environment, `deb` when the local Debian package database owns the executable, `development` for a debug binary in a development output directory, and `portable` otherwise.
+- Linux reports `appimage` from the AppImage runtime environment, `deb` when the local Debian package database owns the executable, `rpm` when the BatCave RPM owns the installed GUI or CLI, `development` for a debug binary in a development output directory, and `portable` otherwise.
 - macOS reports `development` for a debug binary in a development output directory, `app_bundle` for a running `.app`, and `portable` for a standalone binary. A copied app does not claim `dmg` because its original download container is no longer observable at runtime.
 
 On Windows, `GetTokenInformation(TokenElevation)` determines the desktop process state: `standard`, `elevated`, or `unknown`. That token does not prove active privileged collection. The per-machine installer requests administrator approval, provisions and starts the LocalSystem collector service, and configures automatic startup. Normal desktop launches connect and reconnect automatically without another approval or a settings opt-in. Upgrades and uninstall can require administrator approval separately.

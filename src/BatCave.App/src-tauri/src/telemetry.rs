@@ -72,7 +72,7 @@ pub struct TelemetryCollector {
     #[cfg(target_os = "linux")]
     linux_processes: LinuxProcessCollector,
     #[cfg(target_os = "linux")]
-    linux_network_attribution: LinuxNetworkAttribution,
+    pub(crate) linux_network_attribution: LinuxNetworkAttribution,
     #[cfg(target_os = "macos")]
     macos_system: MacosSystemCollector,
     #[cfg(target_os = "macos")]

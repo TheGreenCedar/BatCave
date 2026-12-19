@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=BatCave Monitor
+GenericName=System Monitor
+Comment=Trace spikes in resource usage to individual processes
+Exec=batcave-monitor
+Icon=dev.batcave.monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=performance;resources;processes;CPU;memory;disk;network;history;
+StartupWMClass=batcave-monitor

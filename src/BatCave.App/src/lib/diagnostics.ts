@@ -5,6 +5,8 @@ import type {
   RuntimeWarning,
 } from "./types";
 
+export const LINUX_NETWORK_WARNING = "collector.linux_network_attribution";
+
 export type DiagnosticAction = "enable" | "retry";
 export type DiagnosticPollState = "starting" | "native" | "fixture" | "error";
 export type DiagnosticOverviewLabel = "Healthy" | "Limited" | "Stale" | "Waiting" | "Recovering";
@@ -94,6 +96,52 @@ function currentSampleLabel(
   return pollState === "native" ? "Current" : "Stale";
 }
 
+function linuxNetworkImpact(message: string): string {
+  if (/permission[ _]denied|operation not permitted|access denied|as root|root user/i.test(message)) {
+    return "Linux denied permission to trace network traffic. Ask an administrator to allow bpftrace.";
+  }
+  if (message.includes("bpftrace_not_found")) {
+    return "BatCave could not find bpftrace. Install bpftrace 0.22.0 or newer to see traffic by app.";
+  }
+  if (message.includes("bpftrace_version_unsupported")) {
+    return "Update bpftrace to 0.22.0 or newer to see traffic by app.";
+  }
+  if (
+    message.includes("bpftrace_unavailable") ||
+    message.includes("bpftrace_version_unrecognized")
+  ) {
+    return "BatCave could not verify bpftrace. Check that version 0.22.0 or newer is installed.";
+  }
+  return "The Linux network probe stopped or failed to start. Check the error details for the cause.";
+}
+
+export function fedoraNetworkSetupFailure(error: unknown): string {
+  switch (error) {
+    case "cancelled":
+      return "Setup cancelled. You can try again at any time.";
+    case "restricted_launch":
+      return "This launch blocks administrator approval. Reopen BatCave from the Fedora desktop and try again.";
+    case "kernel_unsupported":
+      return "This kernel did not expose working send and receive probes. System network totals are still available.";
+    case "permission_denied":
+      return "Fedora blocked administrator approval. Check that this session allows system prompts.";
+    case "paused":
+      return "Resume monitoring in Settings before trying again.";
+    case "install_failed":
+      return "Fedora could not install or update bpftrace. Check your connection and try again.";
+    case "probe_failed":
+      return "BatCave could not verify live readings. Check whether this system allows bpftrace.";
+    case "unsupported":
+      return "Automatic setup is unavailable on this system.";
+    case "busy":
+      return "Network setup is already running. Wait for it to finish.";
+    case "timeout":
+      return "Network setup timed out. Check for a Fedora approval prompt and try again.";
+    default:
+      return "Network setup failed. Try again.";
+  }
+}
+
 function toDiagnosticIssue(
   warning: RuntimeWarning,
   adminMode: RuntimeAdminModeStatus,
@@ -101,6 +149,16 @@ function toDiagnosticIssue(
 ): DiagnosticIssue {
   const value = `${warning.key} ${warning.category} ${warning.message}`.toLocaleLowerCase();
   const action = adminAction(adminMode, adminAvailable);
+
+  if (warning.key === LINUX_NETWORK_WARNING) {
+    return {
+      ...baseIssue(warning),
+      title: "Per-app network activity is unavailable",
+      impact: linuxNetworkImpact(warning.message),
+      action: null,
+      actionLabel: null,
+    };
+  }
 
   if (value.includes("collector_service")) {
     return {

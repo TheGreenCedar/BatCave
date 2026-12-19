@@ -11,6 +11,7 @@ const installKindLabels: Record<RuntimeInstallKind, string> = {
   nsis: "NSIS install",
   appimage: "AppImage",
   deb: "Debian package",
+  rpm: "RPM package",
   dmg: "Mounted DMG",
   app_bundle: "App bundle",
   portable: "Portable",

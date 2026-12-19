@@ -1,5 +1,8 @@
 #![cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 
+#[cfg(target_os = "linux")]
+pub(crate) mod fedora;
+
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Read},
@@ -61,6 +64,8 @@ fn bpftrace_command() -> Command {
 
 #[derive(Debug)]
 pub struct LinuxNetworkAttribution {
+    #[cfg(target_os = "linux")]
+    pub(crate) setup: fedora::FedoraSetup,
     state: LinuxNetworkAttributionState,
 }
 
@@ -83,10 +88,21 @@ impl LinuxNetworkAttribution {
                 LinuxNetworkAttributionState::Failed(FailureState::after_attempt(message, 1, now))
             }
         };
-        Self { state }
+        Self {
+            state,
+            #[cfg(target_os = "linux")]
+            setup: Default::default(),
+        }
     }
 
     pub fn sample(&mut self) -> NetworkAttributionSample {
+        #[cfg(target_os = "linux")]
+        if let Some(monitor) = self.setup.take() {
+            self.state = LinuxNetworkAttributionState::Ready(ReadyState {
+                monitor,
+                attempts: 1,
+            });
+        }
         let mut start = LinuxNetworkAttributionMonitor::start;
         self.sample_at_with(Instant::now(), &mut start)
     }
@@ -128,6 +144,10 @@ impl LinuxNetworkAttribution {
             LinuxNetworkAttributionState::Failed(failure) => failure.clone(),
         };
 
+        #[cfg(target_os = "linux")]
+        if self.setup.in_progress() {
+            return NetworkAttributionSample::Failed(failure.observable_message(now));
+        }
         if !failure.retry_due(now) {
             return NetworkAttributionSample::Failed(failure.observable_message(now));
         }
@@ -209,7 +229,7 @@ impl FailureState {
 
 #[derive(Debug)]
 struct LinuxNetworkAttributionMonitor {
-    child: Child,
+    child: Option<Child>,
     shared: Arc<Mutex<LinuxNetworkShared>>,
     output_thread: Option<JoinHandle<()>>,
     stopped: bool,
@@ -222,24 +242,33 @@ impl LinuxNetworkAttributionMonitor {
         Self::spawn(bpftrace_command())
     }
 
-    fn spawn(mut command: Command) -> Result<Self, String> {
+    fn spawn(command: Command) -> Result<Self, String> {
+        Self::spawn_inner(command, false)
+    }
+
+    fn spawn_inner(mut command: Command, supervised: bool) -> Result<Self, String> {
         command
-            .stdin(Stdio::null())
+            .stdin(if supervised {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         #[cfg(unix)]
-        unsafe {
-            // SAFETY: pre_exec runs after stdout is installed as a pipe. dup2 is
-            // async-signal-safe and gives both child descriptors one ordered pipe.
-            command.pre_exec(|| {
-                if libc::dup2(libc::STDOUT_FILENO, libc::STDERR_FILENO) == -1 {
-                    Err(std::io::Error::last_os_error())
-                } else {
-                    Ok(())
-                }
-            });
+        if !supervised {
+            unsafe {
+                // SAFETY: pre_exec runs after stdout is installed as a pipe. dup2 is
+                // async-signal-safe and gives both child descriptors one ordered pipe.
+                command.pre_exec(|| {
+                    if libc::dup2(libc::STDOUT_FILENO, libc::STDERR_FILENO) == -1 {
+                        Err(std::io::Error::last_os_error())
+                    } else {
+                        Ok(())
+                    }
+                });
+            }
         }
-
         let mut child = command
             .spawn()
             .map_err(|error| format!("linux_network_ebpf_start_failed:{error}"))?;
@@ -266,7 +295,7 @@ impl LinuxNetworkAttributionMonitor {
         };
 
         Ok(Self {
-            child,
+            child: Some(child),
             shared,
             output_thread: Some(output_thread),
             stopped: false,
@@ -280,7 +309,12 @@ impl LinuxNetworkAttributionMonitor {
             );
         }
 
-        match self.child.try_wait() {
+        match self
+            .child
+            .as_mut()
+            .expect("active monitor owns child")
+            .try_wait()
+        {
             Ok(Some(status)) => {
                 let message = self
                     .shared
@@ -317,7 +351,10 @@ impl LinuxNetworkAttributionMonitor {
         }
 
         match shared.completed.take_rates() {
-            Some(completed) => {
+            Some(mut completed) => {
+                if let Some(supervisor) = self.child.as_ref().filter(|c| c.stdin.is_some()) {
+                    completed.rates_by_pid.remove(&supervisor.id());
+                }
                 debug_assert!(completed.interval_count > 0);
                 NetworkAttributionSample::Ready {
                     rates_by_process: completed
@@ -342,21 +379,37 @@ impl LinuxNetworkAttributionMonitor {
         }
         self.stopped = true;
 
+        // A privileged supervisor cannot be signalled by the GUI. Closing
+        // its private pipe ends the probe even if the GUI crashes. Reap
+        // asynchronously so a package transaction cannot block shutdown.
+        let Some(child) = self.child.as_mut() else {
+            return Ok(());
+        };
+        if child.stdin.take().is_some() {
+            let mut child = self.child.take().expect("supervised child");
+            return thread::Builder::new()
+                .name("batcave-fedora-reaper".into())
+                .spawn(move || {
+                    let _ = child.wait();
+                })
+                .map(|_| ())
+                .map_err(|e| format!("linux_network_ebpf_reaper_failed:{e}"));
+        }
         let mut errors = Vec::new();
-        match self.child.try_wait() {
+        match child.try_wait() {
             Ok(Some(_)) => {}
             Ok(None) => {
-                if let Err(error) = self.child.kill() {
+                if let Err(error) = child.kill() {
                     errors.push(format!("linux_network_ebpf_kill_failed:{error}"));
                 }
-                if let Err(error) = self.child.wait() {
+                if let Err(error) = child.wait() {
                     errors.push(format!("linux_network_ebpf_wait_failed:{error}"));
                 }
             }
             Err(error) => {
                 errors.push(format!("linux_network_ebpf_status_failed:{error}"));
-                let _ = self.child.kill();
-                let _ = self.child.wait();
+                let _ = child.kill();
+                let _ = child.wait();
             }
         }
 
@@ -1579,7 +1632,13 @@ mod tests {
 
         monitor.shutdown().expect("owned resources stop");
 
-        assert!(monitor.child.try_wait().unwrap().is_some());
+        assert!(monitor
+            .child
+            .as_mut()
+            .unwrap()
+            .try_wait()
+            .unwrap()
+            .is_some());
         assert!(monitor.output_thread.is_none());
         assert!(monitor.stopped);
     }
@@ -1590,8 +1649,8 @@ mod tests {
         let mut command = Command::new("/bin/sh");
         command.arg("-c").arg("exec sleep 60");
         let mut monitor = LinuxNetworkAttributionMonitor::spawn(command).unwrap();
-        monitor.child.kill().unwrap();
-        monitor.child.wait().unwrap();
+        monitor.child.as_mut().unwrap().kill().unwrap();
+        monitor.child.as_mut().unwrap().wait().unwrap();
 
         let NetworkAttributionSample::Failed(message) = monitor.sample() else {
             panic!("killed child must fail attribution");

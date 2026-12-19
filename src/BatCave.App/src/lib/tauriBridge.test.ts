@@ -3,7 +3,43 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { decodeSystemHistoryPoints, readSystemHistory } from "./tauriBridge.ts";
+import {
+  decodeSystemHistoryPoints,
+  enableFedoraNetwork,
+  fedoraNetworkSetupAvailable,
+  readSystemHistory,
+} from "./tauriBridge.ts";
+
+test("Fedora availability fails closed and never starts setup", async () => {
+  for (const reply of [true, false, "true", null]) {
+    const commands: string[] = [];
+    const available = await fedoraNetworkSetupAvailable(async <T>(command: string) => {
+      commands.push(command);
+      return reply as T;
+    });
+    assert.equal(available, reply === true);
+    assert.deepEqual(commands, ["fedora_network_setup_available"]);
+  }
+  assert.equal(
+    await fedoraNetworkSetupAvailable(async () => {
+      throw new Error("unsupported command");
+    }),
+    false,
+  );
+});
+
+test("Fedora setup takes no arguments and preserves cancellation for a later retry", async () => {
+  let calls = 0;
+  const invoke = async <T>(command: string, args?: Record<string, unknown>) => {
+    assert.equal(command, "enable_fedora_network");
+    assert.equal(args, undefined);
+    if (++calls === 1) return Promise.reject("cancelled");
+    return null as T;
+  };
+  await assert.rejects(enableFedoraNetwork(invoke), (error) => error === "cancelled");
+  await enableFedoraNetwork(invoke);
+  assert.equal(calls, 2);
+});
 
 const system = {
   cpu_percent: 10,

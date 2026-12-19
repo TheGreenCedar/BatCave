@@ -87,6 +87,37 @@ fn run_cli(args: &[String]) -> Option<i32> {
     persistence_proof::run_cli(args).or_else(|| benchmark::run_cli(args))
 }
 
+#[tauri::command]
+fn fedora_network_setup_available() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        linux_network::fedora::available()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
+async fn enable_fedora_network(app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            app.state::<RuntimeState>()
+                .enable_fedora_network()
+                .map_err(str::to_owned)
+        })
+        .await
+        .map_err(|_| "probe_failed".to_string())?
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        Err("unsupported".to_string())
+    }
+}
+
 #[tauri::command(async)]
 fn get_snapshot(state: tauri::State<'_, RuntimeState>) -> Result<ProtocolEnvelope, String> {
     state.published_snapshot_envelope()
@@ -306,6 +337,8 @@ pub fn run() -> Result<(), String> {
         })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
+            fedora_network_setup_available,
+            enable_fedora_network,
             get_system_history,
             get_machine_info,
             get_processes_at_sample,

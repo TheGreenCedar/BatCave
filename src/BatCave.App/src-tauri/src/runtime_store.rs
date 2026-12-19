@@ -144,6 +144,8 @@ enum QueryWriteIntent {
 }
 
 pub struct RuntimeState {
+    #[cfg(target_os = "linux")]
+    network_setup: crate::linux_network::fedora::FedoraSetup,
     control: SyncSender<EngineControl>,
     published: Arc<RwLock<PublishedRuntime>>,
     refresh_gate: Arc<RefreshGate>,
@@ -205,9 +207,16 @@ impl RuntimeState {
             paused: store.settings.paused,
             automatic: automatic_sampling,
         };
+        #[cfg(target_os = "linux")]
+        let network_setup = crate::linux_network::fedora::FedoraSetup::default();
         let collector_engine = match collector {
             Some(collector) => CollectorEngine::start(collector, collector_config, notify)?,
-            None => CollectorEngine::start_default(collector_config, notify)?,
+            None => CollectorEngine::start_default(
+                #[cfg(target_os = "linux")]
+                network_setup.clone(),
+                collector_config,
+                notify,
+            )?,
         };
         let shutdown_requested = Arc::new(AtomicBool::new(false));
         let worker_published = Arc::clone(&published);
@@ -232,6 +241,8 @@ impl RuntimeState {
             .map_err(|error| format!("runtime_engine_spawn_failed:{error}"))?;
 
         Ok(Self {
+            #[cfg(target_os = "linux")]
+            network_setup,
             control,
             published,
             refresh_gate,
@@ -485,6 +496,30 @@ impl RuntimeState {
         let mut snapshot = (*snapshot).clone();
         evaluate_snapshot_health(&mut snapshot, self.clock.now_ms());
         Ok(snapshot)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn enable_fedora_network(&self) -> Result<(), &'static str> {
+        self.network_setup.enable(|starting| {
+            if self.shutdown_started.load(AtomicOrdering::Acquire) {
+                return Err("cancelled");
+            }
+            let snapshot = self.published_snapshot_arc().map_err(|_| "unsupported")?;
+            if snapshot.settings.paused {
+                return Err("paused");
+            }
+            // A standard-access retry may briefly clear the warning while
+            // Fedora is prompting. Require the warning only on entry.
+            if starting
+                && !snapshot
+                    .warnings
+                    .iter()
+                    .any(|w| w.key == "collector.linux_network_attribution")
+            {
+                return Err("unsupported");
+            }
+            Ok(())
+        })
     }
 
     /// Shared read of the published snapshot. Freshness is evaluated by the caller

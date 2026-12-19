@@ -114,6 +114,8 @@ npm run tauri -- build --target aarch64-apple-darwin  # macOS Apple Silicon
 
 Windows output goes to `src-tauri/target/release`, including the executable and unsigned NSIS installer. `tauri.windows.conf.json` selects `embedBootstrapper`. Tauri bundles Microsoft’s small WebView2 setup program. On a fresh install, it runs only if neither the machine nor the current user has the runtime. A build host needs network access to populate an empty Tauri cache.
 
+The [native distribution workflow](../../packaging/linux/README.md) prepares Fedora RPM and COPR inputs, Debian and Ubuntu APT packages, and AppStream data separately.
+
 Linux `.deb` and AppImage output goes to `src-tauri/target/release/bundle`. Apple Silicon `.app` and DMG output goes to `src-tauri/target/aarch64-apple-darwin/release/bundle`. Local Mac builds are not notarized; main-branch CI artifacts use ad-hoc signatures.
 
 ## Runtime behavior
@@ -182,6 +184,8 @@ Same-version different-build and superseding-installer retries are explicit, dir
 ### Linux
 
 Linux native collectors read aggregate CPU/kernel/logical CPU deltas, memory and swap, block-device I/O totals/rates, interface network totals/rates, process identity, parent PID, start time, RSS/private memory, virtual memory, process I/O totals, thread counts, and file descriptor counts.
+
+On Fedora, use **Collection limited → Enable per-app network** to [set up per-app monitoring for the current session](../../docs/runtime-telemetry.md#fedora-setup). Fedora may install or update bpftrace with administrator approval. The desktop app stays unprivileged.
 
 Linux process-network attribution requires bpftrace 0.22.0 or newer and sufficient host permissions. It probes IPv4 and IPv6 socket payloads, validates complete counter windows, and marks rates unavailable on missing intervals, capacity overflow, reader failure, or shutdown failure.
 

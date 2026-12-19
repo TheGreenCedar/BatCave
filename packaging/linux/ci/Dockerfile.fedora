@@ -1,0 +1,4 @@
+FROM registry.fedoraproject.org/fedora:45
+COPY batcave-monitor.spec /tmp/batcave-monitor.spec
+RUN dnf -y install python3 util-linux hicolor-icon-theme rpm-build redhat-rpm-config dnf5-plugins diffutils tar gzip sed && \
+    dnf -y builddep /tmp/batcave-monitor.spec

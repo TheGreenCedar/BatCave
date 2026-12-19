@@ -128,6 +128,8 @@
   } from "./lib/themes";
   import {
     commandErrorMessage,
+    enableFedoraNetwork,
+    fedoraNetworkSetupAvailable,
     getRuntimeProcessIcons,
     observeAcceptedRuntimePublication,
     ProtocolMismatchError,
@@ -224,6 +226,7 @@
   let queueInteracting = false;
   let settingsOpen = false;
   let diagnosticsOpen = false;
+  let networkSetupAvailable = false;
   let detailOpen = false;
   let detailOpener: HTMLElement | null = null;
   let detailFocusFrame: number | undefined;
@@ -248,6 +251,15 @@
   }
   $: activeTheme = chartPalettes[resolvedThemeName];
   $: presentation = platformPresentation(snapshot.environment);
+  $: checkNetworkSetup = diagnosticsOpen && pollState === "native" &&
+    snapshot.environment.platform === "linux" && runtimeMutationAllowed(protocolMismatch);
+  $: if (checkNetworkSetup) {
+    void fedoraNetworkSetupAvailable(invoke).then((available) => {
+      networkSetupAvailable = available;
+    });
+  } else {
+    networkSetupAvailable = false;
+  }
   $: memoryPercent = percentage(snapshot.system.memory_used_bytes, snapshot.system.memory_total_bytes);
   $: processViewRows = ranking.rows;
   $: rankingUpdateAvailable = ranking.updateAvailable;
@@ -1649,6 +1661,7 @@
     {lastError}
     {adminStatus}
     open={diagnosticsOpen}
+    onEnableFedoraNetwork={checkNetworkSetup && networkSetupAvailable ? () => enableFedoraNetwork(invoke) : null}
     onClose={() => (diagnosticsOpen = false)}
   />
 
