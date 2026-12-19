@@ -96,7 +96,10 @@ def session(phase):
     time.sleep(3)  # WebKit publishes accessible state before painting on Xvfb.
     capture(phase + "-restored")
     sp.run(tray + ["quit"], check=True)
-    wait("Quit", lambda: not window() and not Path(f"/proc/{pid}/exe").exists())
+    # X11 can destroy the window between search and getwindowpid during exit.
+    # Wait on the known process first, then confirm the desktop is clear.
+    wait("Process exited", lambda: not Path(f"/proc/{pid}/exe").exists())
+    wait("Quit", lambda: not window())
     return pid
 
 
