@@ -66,7 +66,7 @@ def click(label):
 
 
 def saved():
-    return settings.exists() and json.loads(settings.read_text())["ui_preferences"]["theme"] == "ember:system"
+    return settings.exists() and json.loads(settings.read_text()).get("ui_preferences", {}).get("theme") == "ember:system"
 
 
 def session(phase):

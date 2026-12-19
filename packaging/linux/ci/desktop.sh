@@ -20,13 +20,14 @@ esac
 [[ ${#package[@]} == 1 && -f $package ]]
 sha256sum "$package"
 mkdir -p desktop
+chmod g+w desktop
 context=$(mktemp -d)
 cp "$package" "$context/"
 # Keep the app offline and isolate it from the runner checkout and credentials.
 {
   printf 'FROM %s\nCOPY %s /candidate.%s\nRUN %s\n' "$base" "${package##*/}" "${package##*.}" "$install"
 } | docker build -t desktop -f - "$context"
-docker run --rm --network none --shm-size=1g --user "$(id -u):$(id -g)" \
+docker run --rm --network none --shm-size=1g --user "nobody:$(id -g)" \
   -v "$PWD/packaging/linux/ci:/tests:ro" -v "$PWD/desktop:/evidence" \
   desktop bash -euc '
     export HOME=$(mktemp -d) XDG_RUNTIME_DIR=$(mktemp -d) DISPLAY=:98 GDK_BACKEND=x11 LANG=C.UTF-8
