@@ -1,0 +1,29 @@
+name: Prepare BatCave APT indexes
+on:
+  push:
+    branches: [codex/apt-distribution]
+    paths: ['.github/workflows/linux-apt.yml', 'packaging/linux/apt/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare indexes from the immutable GitHub release
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils appstream
+          bash packaging/linux/apt/prepare-indexes.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-apt-indexes
+          path: artifacts/linux/indexes/
+          if-no-files-found: error
+          retention-days: 7
