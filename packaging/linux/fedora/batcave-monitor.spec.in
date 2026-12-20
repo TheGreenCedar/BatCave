@@ -1,0 +1,100 @@
+%global app_id dev.batcave.monitor
+%global app_dir src/BatCave.App
+
+Name:           batcave-monitor
+Version:        @VERSION@
+Release:        2%{?dist}
+Summary:        Trace resource usage spikes to individual processes
+License:        MIT
+URL:            https://github.com/TheGreenCedar/BatCave
+Source0:        %{name}-%{version}.tar.gz
+# The offline npm cache includes platform-specific native frontend tools.
+ExclusiveArch:  x86_64
+
+BuildRequires:  cargo >= 1.100.1
+BuildRequires:  rust >= 1.100.1
+BuildRequires:  nodejs26
+BuildRequires:  nodejs26-npm
+BuildRequires:  gcc-c++
+BuildRequires:  cmake
+BuildRequires:  make
+BuildRequires:  findutils
+BuildRequires:  pkgconfig(gtk+-3.0)
+BuildRequires:  pkgconfig(webkit2gtk-4.1)
+BuildRequires:  pkgconfig(dbus-1)
+BuildRequires:  pkgconfig(ayatana-appindicator3-0.1)
+BuildRequires:  desktop-file-utils
+BuildRequires:  appstream
+Requires:       hicolor-icon-theme
+Requires:       libayatana-appindicator-gtk3
+# Optional per-process network setup requests authorization from the desktop.
+Recommends:     polkit
+Recommends:     python3
+Recommends:     dnf5
+
+%description
+BatCave Monitor shows CPU, memory, disk and network usage. Follow a spike
+in the current session back to the processes that were active at the time.
+Includes the graphical monitor and the command-line benchmark tool.
+
+%prep
+%autosetup
+test -s .source-commit
+test -s .cargo/config.toml
+test -d vendor
+# Some crates ship executable Rust sources. Fedora checks executable debug
+# sources for script interpreters and mistakes #![...] attributes for shebangs.
+find vendor -type f -name '*.rs' -perm /111 -exec chmod a-x {} +
+test -d npm-cache
+test "$(sed -n 's/^version = "\(.*\)"$/\1/p' %{app_dir}/src-tauri/Cargo.toml | head -n1)" = "%{version}"
+
+%build
+# Fedora can have multiple Node versions installed. Pin child processes too.
+mkdir node-bin
+ln -s %{_bindir}/node-26 node-bin/node
+ln -s %{_bindir}/npm-26 node-bin/npm
+export PATH="$PWD/node-bin:$PATH"
+export npm_config_cache="$PWD/npm-cache"
+export npm_config_offline=true
+export CARGO_HOME="$PWD/cargo-home"
+export CARGO_NET_OFFLINE=true
+export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+export CARGO_PROFILE_RELEASE_STRIP=none
+export BATCAVE_SOURCE_COMMIT_SHA="$(cat .source-commit)"
+
+cd %{app_dir}
+npm ci --offline --ignore-scripts --no-audit --no-fund
+npm run build
+cd src-tauri
+cargo build --release --frozen --jobs "%{_smp_build_ncpus}" \
+    --features tauri/custom-protocol --bin %{name} --bin %{name}-cli
+
+%install
+for binary in %{name} %{name}-cli; do
+    install -Dpm0755 "%{app_dir}/src-tauri/target/release/$binary" "%{buildroot}%{_bindir}/$binary"
+done
+install -Dpm0644 packaging/linux/desktop/%{app_id}.desktop \
+    "%{buildroot}%{_datadir}/applications/%{app_id}.desktop"
+install -Dpm0644 packaging/linux/desktop/%{app_id}.metainfo.xml \
+    "%{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml"
+for size in 32 64 128 256; do
+    icon="${size}x${size}"
+    if [ "$size" = 256 ]; then icon=128x128@2x; fi
+    install -Dpm0644 "%{app_dir}/src-tauri/icons/$icon.png" \
+        "%{buildroot}%{_datadir}/icons/hicolor/${size}x${size}/apps/%{app_id}.png"
+done
+
+%check
+desktop-file-validate "%{buildroot}%{_datadir}/applications/%{app_id}.desktop"
+appstreamcli validate --no-net "%{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml"
+for binary in %{name} %{name}-cli; do
+    "%{buildroot}%{_bindir}/$binary" --benchmark --warmup-ticks 0 --ticks 1 --repeats 1 --sleep-ms 0
+done
+
+%files
+%license LICENSE
+%{_bindir}/%{name}
+%{_bindir}/%{name}-cli
+%{_datadir}/applications/%{app_id}.desktop
+%{_datadir}/metainfo/%{app_id}.metainfo.xml
+%{_datadir}/icons/hicolor/*/apps/%{app_id}.png

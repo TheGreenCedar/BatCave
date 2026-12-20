@@ -35,6 +35,10 @@ Release workflow artifacts last 30 days. Published GitHub Release assets are dur
 
 Trusted `main` builds seed dependency caches. Pull requests and versioned releases restore them without saving workspace-crate output. The Linux package-transport job uses the release profile to reuse those dependencies. All workflow actions remain pinned to immutable commits; cache reuse does not skip verification.
 
+## Native Linux candidates
+
+The manual [Linux distribution workflow](../packaging/linux/README.md) produces a Fedora RPM and source RPM for COPR plus separate Debian and Ubuntu packages for signed APT repositories. These review artifacts are outside the immutable GitHub Release inventory. The producer hands verified packages to [LinuxRelease](https://github.com/TheGreenCedar/LinuxRelease). It cannot submit to COPR or publish to APT. See the [APT handoff](../packaging/linux/apt/README.md) for the existing signing environment.
+
 ## Recheck a published release
 
 Run `Verify published release` from `main` with the existing tag, original source SHA, and original `Versioned release` run ID. It checks the successful publication job and retained prepublication candidate, then runs the same Linux deb, AppImage, and macOS updater observers used after publication. The verifier comes from the current `main` commit; downloaded packages must match the original release. This workflow has read-only permissions and does not rebuild or republish packages.

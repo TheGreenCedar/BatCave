@@ -72,6 +72,7 @@ export type RuntimeInstallKind =
   | "nsis"
   | "appimage"
   | "deb"
+  | "rpm"
   | "dmg"
   | "app_bundle"
   | "portable"

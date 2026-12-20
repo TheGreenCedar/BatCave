@@ -1,0 +1,7 @@
+ARG BASE
+FROM ${BASE}
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    util-linux build-essential binutils cmake pkg-config libssl-dev libdbus-1-dev \
+    libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
+    desktop-file-utils appstream hicolor-icon-theme dpkg-dev apt-utils gnupg gpgv python3 ca-certificates
+ENV PATH="/opt/node/bin:/opt/rust/bin:${PATH}"

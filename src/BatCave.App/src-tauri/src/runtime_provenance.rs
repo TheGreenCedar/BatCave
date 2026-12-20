@@ -37,9 +37,7 @@ impl RuntimeProvenance {
             appimage: env::var("APPIMAGE").ok().as_deref(),
             nsis_install_locations: &nsis_install_evidence.locations,
             nsis_probe_failed: nsis_install_evidence.probe_failed,
-            deb_package_owns_executable: executable
-                .as_deref()
-                .is_some_and(deb_package_owns_executable),
+            linux_package: executable.as_deref().and_then(linux_package_owner),
         });
         let process_elevation = detect_process_elevation();
 
@@ -137,7 +135,7 @@ struct InstallEvidence<'a> {
     appimage: Option<&'a str>,
     nsis_install_locations: &'a [String],
     nsis_probe_failed: bool,
-    deb_package_owns_executable: bool,
+    linux_package: Option<RuntimeInstallKind>,
 }
 
 struct NsisInstallEvidence {
@@ -166,13 +164,14 @@ fn classify_install_kind(evidence: &InstallEvidence<'_>) -> RuntimeInstallKind {
             }
         }
         RuntimePlatform::Linux => {
-            if evidence
+            // An AppImage can launch a system binary with APPIMAGE still set.
+            if let Some(package) = evidence.linux_package {
+                package
+            } else if evidence
                 .appimage
                 .is_some_and(|path| !path.trim().is_empty())
             {
                 RuntimeInstallKind::Appimage
-            } else if evidence.deb_package_owns_executable {
-                RuntimeInstallKind::Deb
             } else if evidence.executable.is_none() {
                 RuntimeInstallKind::Unknown
             } else if is_development_runtime(evidence) {
@@ -420,27 +419,36 @@ fn nsis_install_locations() -> NsisInstallEvidence {
 }
 
 #[cfg(target_os = "linux")]
-fn deb_package_owns_executable(executable: &str) -> bool {
+fn linux_package_owner(executable: &str) -> Option<RuntimeInstallKind> {
     if executable.is_empty() {
-        return false;
+        return None;
     }
-    let Ok(output) = Command::new("dpkg-query")
+    if matches!(
+        executable,
+        "/usr/bin/batcave-monitor" | "/usr/bin/batcave-monitor-cli"
+    ) && Command::new("/usr/bin/rpm")
+        .args(["-q", "--queryformat", "%{NAME}", "-f", executable])
+        .output()
+        .is_ok_and(|output| output.status.success() && output.stdout == b"batcave-monitor")
+    {
+        return Some(RuntimeInstallKind::Rpm);
+    }
+    let output = Command::new("dpkg-query")
         .arg("-S")
         .arg(executable)
         .output()
-    else {
-        return false;
-    };
-    output.status.success()
+        .ok()?;
+    (output.status.success()
         && String::from_utf8_lossy(&output.stdout).lines().any(|line| {
             line.rsplit_once(": ")
                 .is_some_and(|(_, path)| path == executable)
-        })
+        }))
+    .then_some(RuntimeInstallKind::Deb)
 }
 
 #[cfg(not(target_os = "linux"))]
-fn deb_package_owns_executable(_executable: &str) -> bool {
-    false
+fn linux_package_owner(_executable: &str) -> Option<RuntimeInstallKind> {
+    None
 }
 
 #[cfg(test)]
@@ -457,7 +465,7 @@ mod tests {
             appimage: None,
             nsis_install_locations: &locations,
             nsis_probe_failed: false,
-            deb_package_owns_executable: false,
+            linux_package: None,
         };
         let copied = InstallEvidence {
             executable: Some(r"D:\Tools\batcave-monitor.exe"),
@@ -477,7 +485,7 @@ mod tests {
             appimage: None,
             nsis_install_locations: &[],
             nsis_probe_failed: false,
-            deb_package_owns_executable: false,
+            linux_package: None,
         };
         let portable = InstallEvidence {
             debug_build: false,
@@ -503,7 +511,7 @@ mod tests {
             appimage: None,
             nsis_install_locations: &[],
             nsis_probe_failed: false,
-            deb_package_owns_executable: false,
+            linux_package: None,
         };
         let unavailable_registry = InstallEvidence {
             executable: Some(r"D:\Tools\batcave-monitor.exe"),
@@ -531,7 +539,7 @@ mod tests {
             appimage: None,
             nsis_install_locations: &locations,
             nsis_probe_failed: true,
-            deb_package_owns_executable: false,
+            linux_package: None,
         };
 
         assert_eq!(classify_install_kind(&installed), RuntimeInstallKind::Nsis);
@@ -554,12 +562,12 @@ mod tests {
             appimage: Some("/home/test/BatCave.AppImage"),
             nsis_install_locations: &[],
             nsis_probe_failed: false,
-            deb_package_owns_executable: false,
+            linux_package: None,
         };
         let deb = InstallEvidence {
             executable: Some("/usr/bin/batcave-monitor"),
-            appimage: None,
-            deb_package_owns_executable: true,
+            appimage: Some("/tmp/unrelated.AppImage"),
+            linux_package: Some(RuntimeInstallKind::Deb),
             ..appimage
         };
 
@@ -568,6 +576,20 @@ mod tests {
             RuntimeInstallKind::Appimage
         );
         assert_eq!(classify_install_kind(&deb), RuntimeInstallKind::Deb);
+        let rpm = InstallEvidence {
+            linux_package: Some(RuntimeInstallKind::Rpm),
+            ..deb
+        };
+        assert_eq!(classify_install_kind(&rpm), RuntimeInstallKind::Rpm);
+        let unowned = InstallEvidence {
+            appimage: None,
+            linux_package: None,
+            ..rpm
+        };
+        assert_eq!(
+            classify_install_kind(&unowned),
+            RuntimeInstallKind::Portable
+        );
     }
 
     #[test]
@@ -579,7 +601,7 @@ mod tests {
             appimage: None,
             nsis_install_locations: &[],
             nsis_probe_failed: false,
-            deb_package_owns_executable: false,
+            linux_package: None,
         };
         let app_bundle = InstallEvidence {
             executable: Some("/Applications/BatCave Monitor.app/Contents/MacOS/batcave-monitor"),

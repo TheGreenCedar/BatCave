@@ -135,6 +135,7 @@ pub enum RuntimeInstallKindV4 {
     Nsis,
     Appimage,
     Deb,
+    Rpm,
     Dmg,
     AppBundle,
     Portable,

@@ -44,6 +44,7 @@ const installKinds = new Set([
   "nsis",
   "appimage",
   "deb",
+  "rpm",
   "dmg",
   "app_bundle",
   "portable",

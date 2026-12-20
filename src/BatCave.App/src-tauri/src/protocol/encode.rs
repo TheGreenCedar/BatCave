@@ -1325,6 +1325,7 @@ fn install_kind(value: RuntimeInstallKind) -> RuntimeInstallKindV4 {
         RuntimeInstallKind::Nsis => RuntimeInstallKindV4::Nsis,
         RuntimeInstallKind::Appimage => RuntimeInstallKindV4::Appimage,
         RuntimeInstallKind::Deb => RuntimeInstallKindV4::Deb,
+        RuntimeInstallKind::Rpm => RuntimeInstallKindV4::Rpm,
         RuntimeInstallKind::Dmg => RuntimeInstallKindV4::Dmg,
         RuntimeInstallKind::AppBundle => RuntimeInstallKindV4::AppBundle,
         RuntimeInstallKind::Portable => RuntimeInstallKindV4::Portable,

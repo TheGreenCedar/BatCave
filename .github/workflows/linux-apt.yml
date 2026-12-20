@@ -1,0 +1,37 @@
+name: BatCave APT
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version and revision registered in LinuxRelease
+        type: string
+        required: true
+      publish:
+        description: Publish the approved revision from its protected signing tag
+        type: boolean
+        default: false
+  push:
+    branches: [codex/linuxrelease]
+    paths: [.github/workflows/linux-apt.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rehearsal:
+    if: ${{ ! inputs.publish }}
+    uses: TheGreenCedar/LinuxRelease/.github/workflows/apt-prepare.yml@1add2f5d592fd69c64a251ce5f370dd35dc6c09d # LinuxRelease APT v1
+    with:
+      version: ${{ inputs.version || '0.2.3-1' }}
+      publish: false
+  release:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.publish &&
+      github.ref == format('refs/tags/apt-sign-{0}', inputs.version)
+    uses: TheGreenCedar/LinuxRelease/.github/workflows/apt.yml@1add2f5d592fd69c64a251ce5f370dd35dc6c09d # LinuxRelease APT v1
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+    with:
+      version: ${{ inputs.version }}
+      publish: true

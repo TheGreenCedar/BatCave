@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.batcave.monitor</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>BatCave Monitor</name>
+  <summary>Trace spikes in resource usage to individual processes</summary>
+  <developer id="io.github.thegreencedar">
+    <name>TheGreenCedar</name>
+  </developer>
+  <description>
+    <p>
+      See which apps use the most CPU, memory, disk or network bandwidth.
+      Select a spike in History to see which processes were active at that
+      moment, even if they have since quit.
+    </p>
+    <p>
+      Search by name, path or process ID and switch between grouped apps
+      and individual processes. Recent readings stay on your computer for
+      the current session.
+    </p>
+    <p>
+      Network usage by process requires optional eBPF support and sufficient
+      permissions. BatCave marks readings as unavailable when it cannot
+      collect them.
+    </p>
+  </description>
+  <launchable type="desktop-id">dev.batcave.monitor.desktop</launchable>
+  <provides>
+    <binary>batcave-monitor</binary>
+    <binary>batcave-monitor-cli</binary>
+  </provides>
+  <url type="homepage">https://github.com/TheGreenCedar/BatCave</url>
+  <url type="bugtracker">https://github.com/TheGreenCedar/BatCave/issues</url>
+  <url type="help">https://github.com/TheGreenCedar/BatCave/blob/main/docs/live-layout.md</url>
+  <content_rating type="oars-1.1"/>
+</component>

@@ -12,6 +12,7 @@ import {
 import {
   currentDiagnosticIssues,
   diagnosticOverviewLabel,
+  fedoraNetworkSetupFailure,
   suppressedDiagnosticsLabel,
   uniqueWarningCount,
   windowsLifecycleDiagnosticsVisible,
@@ -459,6 +460,41 @@ test("diagnostics render one limitation per stable key with the current admin ac
   assert.equal(currentDiagnosticIssues(warnings, adminMode("failed"), true)[0].action, "retry");
   assert.equal(currentDiagnosticIssues(warnings, adminMode("active"), true)[0].action, null);
   assert.equal(uniqueWarningCount(warnings), 1);
+});
+
+test("Linux network diagnostics explain the specific blocker without offering desktop elevation", () => {
+  const failures = [
+    ["bpftrace_not_found:No such file or directory", /install bpftrace 0\.22\.0/i],
+    ["bpftrace_version_unsupported:installed=0.21.0:minimum=0.22.0", /update bpftrace/i],
+    ["exited:exit status: 1; ERROR: Operation not permitted", /permission/i],
+    ["start_failed:Permission denied", /permission/i],
+    ["output_stalled", /stopped/i],
+  ] as const;
+  for (const [code, expected] of failures) {
+    const raw = `linux_network_attribution_failed:linux_network_ebpf_${code}; retry_state=exhausted`;
+    const [issue] = currentDiagnosticIssues(
+      [warning("collector.linux_network_attribution", raw, 1)],
+      adminMode("unavailable"),
+      false,
+    );
+    assert.match(issue.impact, expected);
+    assert.equal(issue.action, null);
+    assert.equal(issue.raw, raw);
+  }
+});
+
+test("Fedora setup reports actionable failures and keeps unknown native output private", () => {
+  assert.match(fedoraNetworkSetupFailure("cancelled"), /cancelled/i);
+  assert.match(fedoraNetworkSetupFailure("permission_denied"), /approval/i);
+  assert.match(fedoraNetworkSetupFailure("restricted_launch"), /desktop/i);
+  assert.match(fedoraNetworkSetupFailure("kernel_unsupported"), /kernel/i);
+  assert.match(fedoraNetworkSetupFailure("paused"), /resume/i);
+  assert.match(fedoraNetworkSetupFailure("install_failed"), /bpftrace/i);
+  assert.match(fedoraNetworkSetupFailure("probe_failed"), /readings/i);
+  assert.match(fedoraNetworkSetupFailure("unsupported"), /unavailable/i);
+  assert.match(fedoraNetworkSetupFailure("busy"), /already/i);
+  assert.match(fedoraNetworkSetupFailure("timeout"), /timed out/i);
+  assert.doesNotMatch(fedoraNetworkSetupFailure("private command details"), /private/);
 });
 
 test("persistence failures explain session-only state without a process-access action", () => {

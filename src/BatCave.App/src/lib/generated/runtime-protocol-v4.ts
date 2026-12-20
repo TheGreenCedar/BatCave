@@ -593,7 +593,7 @@ export type RuntimeArchitectureV4 = "x86_64" | "aarch64" | "x86" | "unknown";
 
 export type RuntimeProcessElevationV4 = "unknown" | "standard" | "elevated" | "not_applicable";
 
-export type RuntimeInstallKindV4 = "unknown" | "nsis" | "appimage" | "deb" | "dmg" | "app_bundle" | "portable" | "development";
+export type RuntimeInstallKindV4 = "unknown" | "nsis" | "appimage" | "deb" | "rpm" | "dmg" | "app_bundle" | "portable" | "development";
 
 export type RuntimeReleaseIdentityV4 = { app_version: string, source_commit_sha: string | null, };
 

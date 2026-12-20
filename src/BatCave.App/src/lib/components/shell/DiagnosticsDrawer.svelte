@@ -4,6 +4,8 @@
   import {
     currentDiagnosticIssues,
     diagnosticOverviewLabel,
+    fedoraNetworkSetupFailure,
+    LINUX_NETWORK_WARNING,
     nativeLifecycleDiagnosticLabels,
     suppressedDiagnosticsLabel,
     windowsLifecycleDiagnosticsVisible,
@@ -30,6 +32,7 @@
   export let pollState: "starting" | "native" | "fixture" | "error" = "starting";
   export let lastError = "";
   export let adminStatus = "";
+  export let onEnableFedoraNetwork: (() => Promise<void>) | null = null;
   export let onClose: () => void = () => {};
 
   $: issues = currentDiagnosticIssues(
@@ -53,12 +56,34 @@
   let dialog: HTMLDialogElement | null = null;
   let opener: HTMLElement | null = null;
   let copyStatus = "";
+  let networkSetupPending = false;
+  let networkSetupError = "";
+  let networkVerifiedAtSample: number | null = null;
 
   $: collectorService = snapshot.admin_mode.collector_service ?? null;
   $: lifecycleDiagnostics = nativeLifecycleDiagnosticLabels(snapshot, pollState);
   $: showWindowsLifecycleDiagnostics = windowsLifecycleDiagnosticsVisible(snapshot);
 
   $: if (dialog) syncDialog(dialog, open);
+  $: networkBlocked = issues.some((issue) => issue.key === LINUX_NETWORK_WARNING);
+  $: if (!open && !networkBlocked) networkSetupError = "";
+  $: if (!open || (networkBlocked && networkVerifiedAtSample !== snapshot.sample_seq)) {
+    networkVerifiedAtSample = null;
+  }
+
+  async function setupNetwork(): Promise<void> {
+    if (!onEnableFedoraNetwork || networkSetupPending || snapshot.settings.paused) return;
+    networkSetupPending = true;
+    networkSetupError = "";
+    try {
+      await onEnableFedoraNetwork();
+      networkVerifiedAtSample = snapshot.sample_seq;
+    } catch (error) {
+      networkSetupError = fedoraNetworkSetupFailure(error);
+    } finally {
+      networkSetupPending = false;
+    }
+  }
 
   function syncDialog(element: HTMLDialogElement, shouldOpen: boolean): void {
     if (shouldOpen && !element.open) {
@@ -148,6 +173,14 @@
           </p>
         </section>
 
+        {#if networkVerifiedAtSample !== null && !networkBlocked}
+          <p class="setting-note" role="status">BatCave verified live per-app network readings for this session.</p>
+        {:else if networkSetupPending && !networkBlocked}
+          <p class="setting-note" role="status">Checking for live per-app network readings…</p>
+        {:else if networkSetupError && !networkBlocked}
+          <p class="setting-note" role="status">{networkSetupError}</p>
+        {/if}
+
         {#if issues.length > 0}
           <section class="diagnostic-section" aria-labelledby="limitations-title">
             <div class="drawer-section-title">
@@ -166,6 +199,29 @@
                     <small>{issue.key} · {new Date(issue.occurredAtMs).toLocaleString()}</small>
                     <code>{issue.raw}</code>
                   </details>
+                  {#if issue.key === LINUX_NETWORK_WARNING && onEnableFedoraNetwork && networkVerifiedAtSample === null}
+                    <p id="fedora-network-note">
+                      Fedora will ask for administrator approval. The prompt may show Python 3.
+                      Setup installs or updates bpftrace if needed. The package stays installed.
+                      BatCave keeps your normal access. The privileged network helper stops when you quit.
+                    </p>
+                    <button
+                      class="diagnostics-action"
+                      type="button"
+                      aria-describedby="fedora-network-note fedora-network-status"
+                      disabled={networkSetupPending || snapshot.settings.paused}
+                      onclick={setupNetwork}
+                    >
+                      {networkSetupPending ? "Enabling…" : networkSetupError ? "Retry network setup" : "Enable per-app network"}
+                    </button>
+                    <p role="status" id="fedora-network-status">
+                      {networkSetupPending
+                        ? "Approve or cancel in Fedora. BatCave will check for live readings."
+                        : snapshot.settings.paused
+                          ? "Resume monitoring in Settings to enable per-app network activity."
+                          : networkSetupError}
+                    </p>
+                  {/if}
                 </article>
               {/each}
             </div>

@@ -249,7 +249,7 @@ test("stable update controller retries cleanup after installation and release bo
   assert.equal(controller.state().status, "available");
 });
 
-test("Debian update checks remain package-manager guidance without invoking the updater", async () => {
+test("Native Linux packages use package-manager guidance without invoking the updater", async () => {
   let checks = 0;
   const controller = new StableUpdateController<FixtureUpdate>(async () => {
     checks += 1;
@@ -259,9 +259,12 @@ test("Debian update checks remain package-manager guidance without invoking the 
 
   await controller.check("deb", (state) => states.push(`${state.status}:${state.message}`));
 
+  await controller.check("rpm", (state) => states.push(`${state.status}:${state.message}`));
+
   assert.equal(checks, 0);
   assert.deepEqual(states, [
     "current:Debian packages update through your package manager or a downloaded .deb release.",
+    "current:Use DNF or your software center to update the BatCave RPM.",
   ]);
 });
 

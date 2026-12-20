@@ -102,6 +102,18 @@ export function refreshRuntime(invoke: RuntimeInvoke): Promise<RuntimeSnapshot> 
   return invokeRuntimeSnapshot(invoke, "refresh_now");
 }
 
+export async function fedoraNetworkSetupAvailable(invoke: RuntimeInvoke): Promise<boolean> {
+  try {
+    return (await invoke<unknown>("fedora_network_setup_available")) === true;
+  } catch {
+    return false;
+  }
+}
+
+export function enableFedoraNetwork(invoke: RuntimeInvoke): Promise<void> {
+  return invoke<void>("enable_fedora_network");
+}
+
 export function setRuntimeProcessQuery(
   invoke: RuntimeInvoke,
   query: RuntimeQueryInputV4,

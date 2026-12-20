@@ -28,6 +28,15 @@ const transitions = fixtureArray(
   "../src-tauri/src/fixtures/runtime-protocol-v4/quality-transitions.json",
 );
 
+test("Linux RPM ownership survives the native protocol and UI adapter", () => {
+  const envelope = structuredClone(linux);
+  if (envelope.event.kind !== "runtime_snapshot") throw new Error("expected snapshot fixture");
+  envelope.event.payload.environment.install_kind = "rpm";
+  const decoded = decodeProtocolEnvelope(envelope);
+  if (decoded.kind !== "snapshot") throw new Error(decoded.mismatch.message);
+  assert.equal(adaptRuntimePayload(decoded.payload).environment.install_kind, "rpm");
+});
+
 test("Overview keeps its complete catalog when the Explore catalog is filtered", () => {
   const envelope = structuredClone(windows);
   assert.equal(envelope.event.kind, "runtime_snapshot");

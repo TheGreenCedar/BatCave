@@ -217,13 +217,20 @@ pub(crate) struct CollectorEngine {
 
 impl CollectorEngine {
     pub fn start_default(
+        #[cfg(target_os = "linux")] network_setup: crate::linux_network::fedora::FedoraSetup,
         config: CollectorEngineConfig,
         notify: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<Self, String> {
         #[cfg(windows)]
         let collector = Box::new(crate::collector_service::client::DesktopCollector::new());
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         let collector = Box::new(TelemetryCollector::new());
+        #[cfg(target_os = "linux")]
+        let collector = {
+            let mut collector = TelemetryCollector::new();
+            collector.linux_network_attribution.setup = network_setup;
+            Box::new(collector)
+        };
         Self::start(collector, config, notify)
     }
 
