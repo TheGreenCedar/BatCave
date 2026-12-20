@@ -23,6 +23,10 @@ def capture(name):
         f"/evidence/{name}.png", "png", [], [])
 
 
+class WindowChanged(Exception):
+    pass
+
+
 def wait(label, check, timeout=30):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -31,15 +35,28 @@ def wait(label, check, timeout=30):
             if value:
                 print(label)
                 return value
-        except (GLib.Error, FileNotFoundError, json.JSONDecodeError):
+        except (WindowChanged, GLib.Error, FileNotFoundError, json.JSONDecodeError):
             pass
         time.sleep(0.25)
     raise RuntimeError(f"Timed out waiting for {label}")
 
 
+def visible_windows():
+    # A disappearing X11 window can make search itself fail with BadWindow.
+    # Only an error-free "no matches" result proves absence.
+    search = sp.run(["xdotool", "search", "--onlyvisible", "--name", "^BatCave Monitor$"],
+                    capture_output=True, text=True)
+    if search.returncode == 1 and not search.stdout and not search.stderr:
+        return []
+    if "BadWindow" in search.stderr:
+        raise WindowChanged
+    if search.returncode or search.stderr:
+        raise RuntimeError(f"window search failed ({search.returncode}): {search.stderr}")
+    return search.stdout.split()
+
+
 def window():
-    ids = sp.run(["xdotool", "search", "--onlyvisible", "--name", "^BatCave Monitor$"],
-                 stdout=sp.PIPE, text=True, check=False).stdout.split()
+    ids = visible_windows()
     if not ids:
         return None
     assert len(ids) == 1, ids
@@ -89,7 +106,7 @@ def session(phase):
     click("Close settings")
     sp.run(tray + ["registered"], check=True)
     sp.run(tray + ["hide"], check=True)
-    wait("Hidden", lambda: not window())
+    wait("Hidden", lambda: visible_windows() == [])
     assert Path(f"/proc/{pid}/exe").exists()
     sp.run(tray + ["show"], check=True)
     wait("Same window restored", lambda: window() == pid)
@@ -98,8 +115,9 @@ def session(phase):
     sp.run(tray + ["quit"], check=True)
     # X11 can destroy the window between search and getwindowpid during exit.
     # Wait on the known process first, then confirm the desktop is clear.
-    wait("Process exited", lambda: not Path(f"/proc/{pid}/exe").exists())
-    wait("Quit", lambda: not window())
+    wait("Process exited", lambda: not Path(f"/proc/{pid}").exists() or
+         Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z")
+    wait("Quit", lambda: visible_windows() == [])
     return pid
 
 
