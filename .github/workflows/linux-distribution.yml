@@ -3,13 +3,18 @@ name: Linux distribution candidates
 on:
   workflow_dispatch:
   push:
-    branches: [codex/linux-distribution-ci]
+    branches: [codex/linuxrelease]
+    paths:
+      - .github/workflows/linux-distribution.yml
+      - packaging/linux/**
+      - src/BatCave.App/**
 
 permissions:
   contents: read
 
 jobs:
   source:
+    if: github.repository == 'TheGreenCedar/BatCave' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/linuxrelease')
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -52,23 +57,33 @@ jobs:
         with:
           name: linux-source
           path: artifacts/linux/source
+      - name: Fetch the shared package checks and handoff action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: TheGreenCedar/LinuxRelease
+          ref: 553d1f92ae1ef10d04c0cb9c272cac61584834be
+          path: artifacts/linuxrelease
+          persist-credentials: false
       - name: Build, install, test and remove in the target distribution
         run: bash packaging/linux/ci/build.sh "${{ matrix.target }}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: linux-${{ matrix.target }}-candidates
-          path: |
-            artifacts/linux/apt/*.deb*
-            artifacts/linux/fedora/SRPMS/*.src.rpm
-            artifacts/linux/fedora/RPMS/x86_64/batcave-monitor-[0-9]*.x86_64.rpm
-            artifacts/linux/fedora/SHA256SUMS
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 14
       - name: Exercise installed desktop and tray
         run: |
           ln -s "$PWD/artifacts/linux" candidate
           bash packaging/linux/ci/desktop.sh "${{ matrix.target }}"
+      - name: Select the tested files for this target
+        run: |
+          mkdir handoff
+          if [[ "${{ matrix.target }}" == fedora ]]; then
+            cp artifacts/linux/fedora/SRPMS/*.src.rpm \
+              artifacts/linux/fedora/RPMS/x86_64/batcave-monitor-[0-9]*.x86_64.rpm handoff/
+          else
+            cp artifacts/linux/apt/*.deb handoff/
+          fi
+      - name: Submit the checked package to LinuxRelease for review
+        uses: ./artifacts/linuxrelease
+        with:
+          directory: handoff
+          target: ${{ matrix.target }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

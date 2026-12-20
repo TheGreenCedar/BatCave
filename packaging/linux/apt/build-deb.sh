@@ -20,7 +20,10 @@ app=$PWD/src/BatCave.App
 native=$app/src-tauri
 version=$(sed -nE '/^version = "([^"]+)"/{s//\1/p;q;}' "$native/Cargo.toml")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected stable Cargo version"
-revision=$version-1~$VERSION_CODENAME
+# Native packages for the same source share one packaging revision.
+release=$(sed -nE 's/^Release:[[:space:]]+([1-9][0-9]*)%.*$/\1/p' packaging/linux/fedora/batcave-monitor.spec.in)
+[[ $release =~ ^[1-9][0-9]*$ ]] || fail "Missing native package revision"
+revision=$version-$release~$VERSION_CODENAME
 out=$PWD/artifacts/linux/apt/$ID/$VERSION_CODENAME
 mkdir -p "$out"
 work=$(mktemp -d "$out/.build.XXXXXXXX")

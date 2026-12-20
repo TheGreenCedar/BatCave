@@ -40,22 +40,8 @@ also check that the launcher opens the monitor, and that ordinary monitoring
 works without enabling network attribution. The latter optionally uses
 polkit, Python and DNF. The RPM leaves `bpftrace` optional.
 
-## Publish through COPR
+## Fedora handoff
 
-Use the [COPR direct upload workflow](https://docs.copr.fedorainfracloud.org/user_documentation.html)
-with the approved source RPM. Configure a project for `fedora-45-x86_64`,
-keep build networking disabled and enable **Generate AppStream metadata**.
-Review the source archive and distribution notices before uploading.
-A successful build can publish packages automatically.
+The [LinuxRelease](https://github.com/TheGreenCedar/LinuxRelease) action collects the source and binary RPMs in `linuxrelease-fedora` after the installed desktop checks. The native packaging revision in the spec also determines the Debian package revision. Increase it for a new build of an existing version.
 
-Only when ready to publish, set `COPR_PROJECT` to the authorized
-`owner/project` and run this from the same shell with an authenticated CLI.
-
-```bash
-copr-cli build "${COPR_PROJECT:?Set the approved owner/project}" "$srpm"
-```
-
-After publication, verify the signed package and the repository's AppStream
-catalog on a clean Fedora desktop with the project enabled. Check that
-`dev.batcave.monitor` resolves to `batcave-monitor` with the correct icon,
-and that installation, launch and removal work before advertising the feed.
+LinuxRelease owns the shared COPR project, signing checks and DNF verification. Review bundled sources and their distribution notices before approving an upload. COPR builds a new binary from the approved source RPM. Verify that exact signed build and its AppStream entry for `dev.batcave.monitor` before advertising the feed.

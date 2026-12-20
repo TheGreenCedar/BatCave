@@ -3,7 +3,7 @@
 
 Name:           batcave-monitor
 Version:        @VERSION@
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Trace resource usage spikes to individual processes
 License:        MIT
 URL:            https://github.com/TheGreenCedar/BatCave

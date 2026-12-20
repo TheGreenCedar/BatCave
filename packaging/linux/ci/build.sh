@@ -50,12 +50,13 @@ mkdir -p "$output"
 # Only the pinned toolchains are shared. No host configuration or package caches.
 "${run[@]}" -v "$(rustc --print sysroot):/opt/rust:ro" \
     -v "$(dirname "$(dirname "$(command -v node)")"):/opt/node:ro" \
+    -v "$PWD/artifacts/linuxrelease:/linuxrelease:ro" \
     -v "$RUNNER_TEMP/native/$name:/build" -v "$output:/out" -w /build \
     "$image" bash -euo pipefail -c '
       bash packaging/linux/apt/build-deb.sh
       debs=(artifacts/linux/apt/*/"$1"/*.deb)
       [[ ${#debs[@]} == 1 ]]
-      bash packaging/linux/apt/test.sh "${debs[0]}"
+      bash /linuxrelease/apt/test.sh --app batcave "${debs[0]}"
       cp "${debs[0]}" "${debs[0]}.sha256" /out/
     ' _ "$1"
 test_installed deb "$output"/*.deb

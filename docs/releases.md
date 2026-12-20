@@ -37,7 +37,7 @@ Trusted `main` builds seed dependency caches. Pull requests and versioned releas
 
 ## Native Linux candidates
 
-The manual [Linux distribution workflow](../packaging/linux/README.md) produces a Fedora RPM and source RPM for COPR plus separate Debian and Ubuntu packages for signed APT repositories. These review artifacts are outside the immutable GitHub Release inventory. No COPR submission or repository publication runs in this workflow.
+The manual [Linux distribution workflow](../packaging/linux/README.md) produces a Fedora RPM and source RPM for COPR plus separate Debian and Ubuntu packages for signed APT repositories. These review artifacts are outside the immutable GitHub Release inventory. The producer hands verified packages to [LinuxRelease](https://github.com/TheGreenCedar/LinuxRelease). It cannot submit to COPR or publish to APT. See the [APT handoff](../packaging/linux/apt/README.md) for the existing signing environment.
 
 ## Recheck a published release
 
