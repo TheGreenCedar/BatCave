@@ -1,0 +1,4 @@
+081884c96d6a6ca4372fcdae3de1003f564534d57c0e6882b3c65661c6ba1e9c  apt/debian/bookworm/batcave-monitor.sources
+4e4b9c95d6ffcdce62a7bf8ea7d6fac83345b6ca3e1799fab9b2569078b899cd  apt/debian/trixie/batcave-monitor.sources
+922f0eb356e0818dafbdc8091940bd6eb0a4442412612564622cdef3d5832ede  apt/ubuntu/noble/batcave-monitor.sources
+b5398c597e30998416eb2d3905aadb43eb26850c725baee3c56d1f1ed2bfd0c2  apt/ubuntu/resolute/batcave-monitor.sources
