@@ -8,7 +8,7 @@
   A local resource monitor for Windows, Linux, and Apple Silicon Macs.
 </p>
 
-[Download BatCave](https://github.com/TheGreenCedar/BatCave/releases/latest) · [Release notes](https://github.com/TheGreenCedar/BatCave/releases) · [How to read the graphs](docs/live-layout.md)
+[Download BatCave](https://github.com/TheGreenCedar/BatCave/releases/latest) · [Release notes](https://github.com/TheGreenCedar/BatCave/releases) · [How to read the graphs](docs/live-layout.md) · [Project page](https://rootandruntime.com/software/batcave-monitor)
 
 **Overview** shows CPU, memory, disk and network activity. Select a resource to see which apps and processes use the most.
 
