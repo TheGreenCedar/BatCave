@@ -1,0 +1,51 @@
+name: Sign BatCave APT repository
+on:
+  push:
+    tags: [apt-sign-0.2.3-1]
+permissions:
+  contents: read
+jobs:
+  sign:
+    environment: apt-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the exact desktop-tested packages
+        run: |
+          set -eu
+          sudo apt-get update
+          sudo apt-get install -y apt-utils appstream
+          mkdir packages
+          cd packages
+          while read -r digest file; do
+            curl --fail --silent --show-error --location --retry 3 -o "$file" \
+              "https://github.com/TheGreenCedar/BatCave/releases/download/linux-0.2.3-1/$file"
+          done < ../packaging/linux/apt/linux-0.2.3-1.sha256
+          sha256sum -c ../packaging/linux/apt/linux-0.2.3-1.sha256
+      - name: Sign four release indexes
+        env:
+          KEY: ${{ secrets.BATCAVE_APT_SIGNING_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME=$(mktemp -d)
+          trap 'gpgconf --kill gpg-agent; rm -rf -- "$GNUPGHOME"' EXIT
+          printf '%s' "$KEY" | base64 -d | gpg --batch --import
+          unset KEY
+          for suite in bookworm trixie noble resolute; do
+            case "$suite" in bookworm|trixie) distro=debian ;; *) distro=ubuntu ;; esac
+            bash packaging/linux/apt/stage.sh \
+              --output "$PWD/site/apt/$distro/$suite" \
+              --uri "https://thegreencedar.github.io/BatCave/apt/$distro/$suite" \
+              --fingerprint CFEEE3ED5BA35D3791CBCA358DFD4B3B4FBF438B \
+              --version "0.2.3-1~$suite" --distro "$distro" --suite "$suite" --arch amd64 \
+              "$PWD/packages/batcave-monitor_0.2.3-1.${suite}_amd64.deb"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-apt
+          path: site/apt/
+          if-no-files-found: error
+          retention-days: 7
