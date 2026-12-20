@@ -54,3 +54,11 @@ the file. Once the repository is published, users can put that file in
 `/etc/apt/sources.list.d/`, refresh APT and install `batcave-monitor`.
 For updates, keep the URI and suite stable, increase the package version and
 retain previously referenced pool files while switching indexes.
+
+## Public archive
+
+[Installation instructions](https://thegreencedar.github.io/BatCave/) cover Debian 12 and 13 and Ubuntu 24.04 and 26.04 on amd64. Each distro and suite has a separate root under `apt/<distro>/<suite>` on the `gh-pages` branch. The archive key fingerprint is `CFEE E3ED 5BA3 5D37 91CB CA35 8DFD 4B3B 4FBF 438B`. The public key is embedded in each source file.
+
+For the next release, update the verified DEB checksums, release paths, versions and tag triggers in the preparation, signing and public install workflows. Compare the unsigned indexes with the expected packages before approving a new signing tag. The `apt-signing` GitHub environment allows only explicitly selected signing tags. It holds `BATCAVE_APT_SIGNING_KEY_B64`. Never place private key material on the Pages branch or in an artifact.
+
+The signing workflow produces the contents of `apt/` as the `signed-apt` artifact. It cannot publish the site. Verify the signatures with the pinned public key and compare each DEB with its tested release before updating Pages. Preserve the previous pool files. If a source file changes, update its checksum in the install page and `sources.sha256`. After Pages deploys, run the public installation checks against all four suites. Test the exact downloaded bytes and verify installation and removal before announcing availability.
