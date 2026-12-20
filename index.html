@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install BatCave Monitor with APT</title>
+<style>
+body{font:17px/1.55 system-ui,sans-serif;max-width:58rem;margin:6vh auto;padding:0 1rem;color:#15202b;background:#fcfbf7}
+h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.08;letter-spacing:-.04em}
+a{color:#006658}pre{background:#12202b;color:#f2faf7;padding:1.2rem;border-radius:.6rem;overflow:auto;font-size:.88rem}
+code{overflow-wrap:anywhere}aside{border-left:4px solid #008575;padding-left:1rem}small{color:#43515b}
+</style>
+<main>
+<small>BATCAVE MONITOR &nbsp; / &nbsp; LINUX &nbsp; / &nbsp; AMD64</small>
+<h1>Install BatCave Monitor with APT</h1>
+<p>For Debian 12 and 13 and Ubuntu 24.04 and 26.04 on x86-64. The commands below select your release, add the BatCave package source and install the monitor. Future updates arrive through APT.</p>
+<aside>The source file contains a public signing key scoped to the BatCave repository. Verify its fingerprint against the one provided by the publisher before trusting it.<br><code>CFEE E3ED 5BA3 5D37 91CB CA35 8DFD 4B3B 4FBF 438B</code></aside>
+<h2>Install</h2>
+<p>Run this in a terminal with curl and administrator access.</p>
+<pre><code>(
+  set -eu
+  . /etc/os-release
+  case "$ID/$VERSION_CODENAME" in
+    debian/bookworm) hash=081884c96d6a6ca4372fcdae3de1003f564534d57c0e6882b3c65661c6ba1e9c ;;
+    debian/trixie) hash=4e4b9c95d6ffcdce62a7bf8ea7d6fac83345b6ca3e1799fab9b2569078b899cd ;;
+    ubuntu/noble) hash=922f0eb356e0818dafbdc8091940bd6eb0a4442412612564622cdef3d5832ede ;;
+    ubuntu/resolute) hash=b5398c597e30998416eb2d3905aadb43eb26850c725baee3c56d1f1ed2bfd0c2 ;;
+    *) echo "Unsupported distribution"; exit 1 ;;
+  esac
+  [ "$(dpkg --print-architecture)" = amd64 ] || exit 1
+  repo="https://thegreencedar.github.io/BatCave/apt/$ID/$VERSION_CODENAME"
+  file=$(mktemp)
+  trap 'rm -f "$file"' EXIT
+  curl -fsS "$repo/batcave-monitor.sources" -o "$file"
+  echo "$hash  $file" | sha256sum -c -
+  sudo install -m 0644 "$file" /etc/apt/sources.list.d/batcave-monitor.sources
+  sudo apt update
+  sudo apt install batcave-monitor
+)</code></pre>
+<p>Open <strong>BatCave Monitor</strong> from the applications menu. Run the app as your normal user.</p>
+<h2>Source files</h2>
+<p><a href="apt/debian/bookworm/batcave-monitor.sources">Debian 12</a> · <a href="apt/debian/trixie/batcave-monitor.sources">Debian 13</a> · <a href="apt/ubuntu/noble/batcave-monitor.sources">Ubuntu 24.04</a> · <a href="apt/ubuntu/resolute/batcave-monitor.sources">Ubuntu 26.04</a></p>
+<h2>Remove the app and source</h2>
+<pre><code>sudo apt remove batcave-monitor
+sudo rm -f /etc/apt/sources.list.d/batcave-monitor.sources
+sudo apt update</code></pre>
+<p><a href="https://github.com/TheGreenCedar/BatCave/releases/tag/linux-0.2.3-1">Direct downloads and test results</a> · <a href="https://github.com/TheGreenCedar/BatCave">Source code</a></p>
+</main>
+</html>

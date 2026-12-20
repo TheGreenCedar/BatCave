@@ -1,0 +1,20 @@
+Package: batcave-monitor
+Architecture: amd64
+Version: 0.2.3-1~resolute
+Priority: optional
+Section: utils
+Maintainer: TheGreenCedar <TheGreenCedar@users.noreply.github.com>
+Installed-Size: 18108
+Depends: libc6 (>= 2.39), libcairo2 (>= 1.10.0), libdbus-1-3 (>= 1.10), libgcc-s1 (>= 4.2), libgdk-pixbuf-2.0-0 (>= 2.36.9), libglib2.0-0t64 (>= 2.66.0), libgtk-3-0t64 (>= 3.21.5), libjavascriptcoregtk-4.1-0, libsoup-3.0-0 (>= 3.0.3), libwebkit2gtk-4.1-0 (>= 2.41.90), hicolor-icon-theme, libayatana-appindicator3-1
+Filename: pool/main/b/batcave-monitor/batcave-monitor_0.2.3-1~resolute_amd64.deb
+Size: 5489634
+MD5sum: 6182113f67a2e844cc939a7f1b69aed8
+SHA1: 17a69eda0b9a8df5591e1ebcaadb01a5aa89feaf
+SHA256: b474e007d940e38de1fbd8ef5cf8e2f09db5a10c760341265892ff7ef1e9e993
+SHA512: 3041bd5d4dbb71d0789e8660efc7a4fbad630ce64ba6c982d37974eea3dc3f2dcc19acef34f8eb4040f2740da1a951fa7fce38ee789368672b219678feaad5e1
+Homepage: https://github.com/TheGreenCedar/BatCave
+Description: Trace resource usage spikes to individual processes
+ Inspect local CPU, memory, disk and network activity, including recent history.
+ Includes BatCave Monitor and its command-line benchmark tool.
+X-BatCave-Distribution: ubuntu/resolute
+

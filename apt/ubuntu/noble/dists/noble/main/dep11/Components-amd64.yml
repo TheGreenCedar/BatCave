@@ -1,0 +1,58 @@
+---
+File: DEP-11
+Version: '1.0'
+Origin: batcave
+---
+Type: desktop-application
+ID: dev.batcave.monitor
+Package: batcave-monitor
+ProjectLicense: MIT
+Name:
+  C: BatCave Monitor
+Summary:
+  C: Trace spikes in resource usage to individual processes
+Description:
+  C: >-
+    <p>
+          See which apps use the most CPU, memory, disk or network bandwidth.
+          Select a spike in History to see which processes were active at that
+          moment, even if they have since quit.
+        </p>
+    <p>
+          Search by name, path or process ID and switch between grouped apps
+          and individual processes. Recent readings stay on your computer for
+          the current session.
+        </p>
+    <p>
+          Network usage by process requires optional eBPF support and sufficient
+          permissions. BatCave marks readings as unavailable when it cannot
+          collect them.
+        </p>
+Developer:
+  id: io.github.thegreencedar
+  name:
+    C: TheGreenCedar
+Categories:
+- System
+- Monitor
+Url:
+  homepage: https://github.com/TheGreenCedar/BatCave
+  bugtracker: https://github.com/TheGreenCedar/BatCave/issues
+  help: https://github.com/TheGreenCedar/BatCave/blob/main/docs/live-layout.md
+Icon:
+  cached:
+  - name: dev.batcave.monitor.png
+    width: 64
+    height: 64
+  - name: dev.batcave.monitor.png
+    width: 128
+    height: 128
+Launchable:
+  desktop-id:
+  - dev.batcave.monitor.desktop
+Provides:
+  binaries:
+  - batcave-monitor
+  - batcave-monitor-cli
+ContentRating:
+  oars-1.1: {}
