@@ -19,23 +19,19 @@ permissions:
 jobs:
   rehearsal:
     if: ${{ ! inputs.publish }}
-    uses: TheGreenCedar/LinuxRelease/.github/workflows/apt-prepare.yml@44664cc4a60c2ee3597e304d72d5eed43fe325c3 # LinuxRelease APT v1
+    uses: TheGreenCedar/LinuxRelease/.github/workflows/apt-prepare.yml@1add2f5d592fd69c64a251ce5f370dd35dc6c09d # LinuxRelease APT v1
     with:
-      toolkit: 44664cc4a60c2ee3597e304d72d5eed43fe325c3
       version: ${{ inputs.version || '0.2.3-1' }}
       publish: false
   release:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.publish &&
       github.ref == format('refs/tags/apt-sign-{0}', inputs.version)
-    uses: TheGreenCedar/LinuxRelease/.github/workflows/apt.yml@44664cc4a60c2ee3597e304d72d5eed43fe325c3 # LinuxRelease APT v1
+    uses: TheGreenCedar/LinuxRelease/.github/workflows/apt.yml@1add2f5d592fd69c64a251ce5f370dd35dc6c09d # LinuxRelease APT v1
     permissions:
       contents: write
       actions: read
       pages: write
     with:
-      toolkit: 44664cc4a60c2ee3597e304d72d5eed43fe325c3
       version: ${{ inputs.version }}
       publish: true
-    secrets:
-      BATCAVE_APT_SIGNING_KEY_B64: ${{ secrets.BATCAVE_APT_SIGNING_KEY_B64 }}

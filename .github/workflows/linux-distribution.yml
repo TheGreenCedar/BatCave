@@ -2,19 +2,13 @@ name: Linux distribution candidates
 
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/linuxrelease]
-    paths:
-      - .github/workflows/linux-distribution.yml
-      - packaging/linux/**
-      - src/BatCave.App/**
 
 permissions:
   contents: read
 
 jobs:
   source:
-    if: github.repository == 'TheGreenCedar/BatCave' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/linuxrelease')
+    if: github.repository == 'TheGreenCedar/BatCave' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -61,7 +55,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: TheGreenCedar/LinuxRelease
-          ref: 553d1f92ae1ef10d04c0cb9c272cac61584834be
+          ref: 1add2f5d592fd69c64a251ce5f370dd35dc6c09d
           path: artifacts/linuxrelease
           persist-credentials: false
       - name: Build, install, test and remove in the target distribution
