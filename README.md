@@ -8,7 +8,7 @@
   A local resource monitor for Windows, Linux, and Apple Silicon Macs.
 </p>
 
-[Download BatCave](https://github.com/TheGreenCedar/BatCave/releases/latest) · [Release notes](https://github.com/TheGreenCedar/BatCave/releases) · [How to read the graphs](docs/live-layout.md) · [Project page](https://rootandruntime.com/software/batcave-monitor)
+[Install or update](#install-or-update) · [Release notes](https://github.com/TheGreenCedar/BatCave/releases) · [How to read the graphs](docs/live-layout.md) · [Project page](https://rootandruntime.com/software/batcave-monitor)
 
 **Overview** shows CPU, memory, disk and network activity. Select a resource to see which apps and processes use the most.
 
@@ -30,7 +30,25 @@ In **Explore**, search by name, path or process ID. Open an app to inspect its m
 
 Process-network attribution uses XNU NStat on supported macOS layouts, ETW on Windows, and optional eBPF probes on Linux. It measures IP socket payloads. If the collector lacks access or does not support the host, BatCave marks process traffic unavailable.
 
+## Install or update
+
+### Linux x86-64
+
+- **Fedora 45** — [Enable the shared COPR repository](https://github.com/TheGreenCedar/LinuxRelease#install-on-fedora-45-x86-64) to install and update the signed `batcave-monitor` RPM through DNF. For KDE Discover or GNOME Software, install the shared catalog first.
+- **Debian 12 and 13, Ubuntu 24.04 and 26.04** — [Add the signed APT repository](https://thegreencedar.github.io/BatCave/) to install BatCave and get updates through APT.
+- **Direct downloads** — Choose the [0.2.3 RPM or DEB for your distribution](https://github.com/TheGreenCedar/BatCave/releases/tag/linux-0.2.3-1). These files are unsigned. Check the SHA-256 checksum before installing. Download future updates manually unless you enable the repository.
+
+### Cross-platform downloads
+
+The [cross-platform release](https://github.com/TheGreenCedar/BatCave/releases/latest) includes the Windows installer, Apple Silicon disk image, Linux AppImage and generic Debian package.
+
+Windows setup uses the WebView2 runtime already on your PC. If it’s missing, setup needs an internet connection to download it from Microsoft.
+
+On Windows, macOS and Linux AppImage, open **Settings → Updates → Check now** to look for a stable update. BatCave only checks when you ask. If you use the generic Debian package, install the new `.deb` through your package manager.
+
 ## Platform support
+
+This table covers the cross-platform release. See [Linux x86-64](#linux-x86-64) for the separate Fedora, Debian and Ubuntu packages.
 
 | Platform | Release target | Machine telemetry | Per-process network | Package |
 | --- | --- | --- | --- | --- |
@@ -39,14 +57,6 @@ Process-network attribution uses XNU NStat on supported macOS layouts, ETW on Wi
 | macOS | macOS 12.0+, Apple Silicon | sysinfo, libproc, IOKit | XNU NStat | DMG, updater archive |
 
 Intel Macs, Windows ARM64, Linux ARM64, musl, and unlisted operating-system profiles are not supported release targets. See [Platform capabilities](docs/platform-capabilities.md) for source coverage, permissions, failure behavior, and verification status.
-
-## Install or update
-
-Choose the Windows setup program, Apple Silicon disk image, or Linux AppImage or Debian package on the [latest release page](https://github.com/TheGreenCedar/BatCave/releases/latest).
-
-Windows setup uses the WebView2 runtime already on your PC. If it’s missing, setup needs an internet connection to download it from Microsoft.
-
-On Windows, macOS and Linux AppImage, open **Settings → Updates → Check now** to look for a stable update. If you use the Debian package, install the new `.deb` through your package manager. BatCave only checks when you ask.
 
 ## Run from source
 
