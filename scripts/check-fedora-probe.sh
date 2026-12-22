@@ -77,6 +77,8 @@ pub fn live_check() {
     println!("Helper exited and was reaped");
 }
 RS
+# Surface the reader's first rejected line in this isolated test binary.
+sed -i '/if let Err(message) = ingest_bpftrace_output_line/a\                    eprintln!("Probe error: {message}");' src/linux_network.rs
 cargo +stable build
 docker build -t fedora-trace - <<'DOCKER'
 FROM registry.fedoraproject.org/fedora:45

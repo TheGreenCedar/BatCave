@@ -23,15 +23,19 @@ set -ex
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 mkdir -p /run /dev /proc /sys
 mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
 mount -t proc proc /proc
+trap 'echo b >/proc/sysrq-trigger' EXIT
 mount -t sysfs sysfs /sys
+mount -t debugfs debugfs /sys/kernel/debug
 mount -t tracefs tracefs /sys/kernel/tracing
+mount -t bpf bpf /sys/fs/bpf
+mkdir -p "/usr/lib/modules/$(uname -r)"
 ip link set lo up
 uname -r
 rpm -q bpftrace
 /check
 echo BATCAVE_FEDORA_OK
-echo b >/proc/sysrq-trigger
 INIT
 chmod +x "$root/batcave-init"
 # Exclude modules and cached packages. All probes and loopback are built in.
