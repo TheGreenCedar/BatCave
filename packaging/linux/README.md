@@ -8,7 +8,7 @@ BatCave has a separate [Linux distribution candidates workflow](../../.github/wo
 | Ubuntu 24.04 and 26.04 | [Suite-specific DEB](apt/README.md) for noble or resolute | Signed APT repository for that Ubuntu release |
 | Debian 12 and 13 | Suite-specific DEB for bookworm or trixie | Signed APT repository for that Debian release |
 
-All native packages include the desktop monitor, benchmark CLI, application launcher, license, four icon sizes and [AppStream metadata](desktop/dev.batcave.monitor.metainfo.xml). The package name is `batcave-monitor`. Software centers also need repository catalog data. The APT staging tool creates this catalog and the Fedora project must enable AppStream generation. The optional per-process network probe is separate from basic monitoring.
+All native packages include the desktop monitor, benchmark CLI, application launcher, license, four icon sizes and [AppStream metadata](desktop/dev.batcave.monitor.metainfo.xml). The package name is `batcave-monitor`. Software centers also need repository catalog data. The APT staging tool creates this catalog. On Fedora, [install the shared catalog](https://github.com/TheGreenCedar/LinuxRelease#install-on-fedora-45-x86-64) for KDE Discover and GNOME Software. The optional per-process network probe is separate from basic monitoring.
 
 ## Build and inspect
 

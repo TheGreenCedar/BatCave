@@ -37,7 +37,7 @@ Process rates use PID plus start time and require compatible live cumulative-cou
 
 ## Distribution and CPU architecture
 
-The [versioned machine contract](evidence/releases/platform-support-contract.v1.json) is authoritative for release hosts, architectures, package kinds, and proof states. The table below mirrors that contract.
+The table mirrors the [versioned machine contract](evidence/releases/platform-support-contract.v1.json) for cross-platform releases. The [native Linux packages](../README.md#linux-x86-64) for Fedora, Debian and Ubuntu ship separately.
 
 | Profile | Minimum host | Host architecture/runtime | Contract release packages | Source proof | Oldest-host native proof |
 | --- | --- | --- | --- | --- | --- |
