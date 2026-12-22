@@ -40,7 +40,8 @@ kprobe:sock_recvmsg {
   $socket = (struct socket *)arg0;
   $family = $socket->sk->__sk_common.skc_family;
   $epoch = @batcave_epoch;
-  if ($family == 2 || $family == 10) {
+  // sock_recvmsg takes flags as its third argument. Ignore MSG_PEEK.
+  if (($family == 2 || $family == 10) && (arg2 & 2) == 0) {
     if (has_key(@batcave_rx_family, tid) || (uint64)len(@batcave_rx_family) < $1) {
       @batcave_rx_family[tid] = $family;
     } else {

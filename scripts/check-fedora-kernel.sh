@@ -29,12 +29,18 @@ uname -r
 rpm -q bpftrace
 /check
 echo BATCAVE_FEDORA_OK
-echo o >/proc/sysrq-trigger
+echo b >/proc/sysrq-trigger
 INIT
 chmod +x "$root/batcave-init"
 # Exclude modules and cached packages. All probes and loopback are built in.
-(cd "$root"; find . -path ./usr/lib/modules -prune -o -print0 | cpio -o --null -H newc --owner=0:0) > image.cpio
+(cd "$root"; find . \( -path ./usr/lib/modules -o -path ./run -o -path ./boot -o ! -readable \) -prune -o -print0 | cpio -o --null -H newc --owner=0:0) > image.cpio
 # The guest has no network adapter, shared filesystem or disk.
-timeout 180 qemu-system-x86_64 -M accel=kvm:tcg -m 4096 -smp 2 -nic none -nographic -no-reboot \
+accelerator=(-accel tcg -cpu max)
+launcher=()
+if [[ -c /dev/kvm ]]; then
+  launcher=(sudo -g kvm)
+  accelerator=(-accel kvm -cpu host)
+fi
+timeout 180 "${launcher[@]}" qemu-system-x86_64 "${accelerator[@]}" -m 4096 -smp 2 -nic none -nographic -no-reboot \
   -kernel vmlinuz -initrd image.cpio -append 'rdinit=/batcave-init console=ttyS0 panic=1 quiet' | tee guest.log
 grep -q '^BATCAVE_FEDORA_OK' guest.log

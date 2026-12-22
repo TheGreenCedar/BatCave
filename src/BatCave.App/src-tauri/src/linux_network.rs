@@ -1187,6 +1187,25 @@ mod tests {
     }
 
     #[test]
+    fn delete_failures_are_fatal_on_tracers_that_report_them() {
+        for probes in [SOCKET_EVENTS, KPROBES] {
+            let legacy = bpftrace_script(probes, false);
+            let current = bpftrace_script(probes, true);
+            let deletes = legacy.matches("delete(").count();
+            assert!(deletes > 0);
+            assert_eq!(current.matches("if (!delete(").count(), deletes);
+            assert_eq!(
+                current.matches("BATCAVE_NETWORK_DELETE_FAILED").count(),
+                deletes
+            );
+            assert!(!legacy.contains("BATCAVE_NETWORK_DELETE_FAILED"));
+        }
+        let mut protocol = ProtocolAssembler::default();
+        protocol.ingest("BATCAVE_NETWORK_PROTOCOL 2").unwrap();
+        assert!(protocol.ingest("BATCAVE_NETWORK_DELETE_FAILED").is_err());
+    }
+
+    #[test]
     fn launcher_keeps_runtime_warnings_visible() {
         let command = bpftrace_command((0, 26, 0));
         let arguments = command
