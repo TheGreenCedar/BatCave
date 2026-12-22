@@ -20,6 +20,8 @@ cp target/debug/fedora-probe "$root/check"
 cat > "$root/batcave-init" <<'INIT'
 #!/bin/bash
 set -ex
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mkdir -p /run /dev /proc /sys
 mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
@@ -38,7 +40,7 @@ chmod +x "$root/batcave-init"
 accelerator=(-accel tcg -cpu max)
 launcher=()
 if [[ -c /dev/kvm ]]; then
-  launcher=(sudo -g kvm)
+  launcher=(sudo -n runuser -u "$(id -un)" -g kvm --)
   accelerator=(-accel kvm -cpu host)
 fi
 timeout 180 "${launcher[@]}" qemu-system-x86_64 "${accelerator[@]}" -m 4096 -smp 2 -nic none -nographic -no-reboot \
