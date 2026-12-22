@@ -28,6 +28,7 @@ cat >> src/linux_network/fedora.rs <<'RS'
 
 pub fn live_check() {
     use std::net::UdpSocket;
+    use std::path::PathBuf;
     use std::os::unix::net::UnixDatagram;
     // Start at the point immediately after polkit grants authorization.
     let mut cmd = Command::new("/usr/bin/python3");
@@ -67,7 +68,13 @@ pub fn live_check() {
     println!("Application bytes (RX, TX): {totals:?}");
     assert_eq!(totals, (64, 64));
     drop(monitor);
-    assert!(!Path::new(&format!("/proc/{helper_pid}")).exists());
+    let child = PathBuf::from(format!("/proc/{helper_pid}"));
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while child.exists() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(25));
+    }
+    assert!(!child.exists(), "supervised tracer outlived the session");
+    println!("Helper exited and was reaped");
 }
 RS
 cargo +stable build

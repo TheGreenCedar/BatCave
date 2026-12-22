@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Run the same collector test with Fedora's kernel and tracing filesystem.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true ]]
+cd "$RUNNER_TEMP/network"
+sudo apt-get update -qq
+sudo apt-get install -qy --no-install-recommends qemu-system-x86 cpio
+docker build -t fedora-kernel - <<'DOCKER'
+FROM fedora-trace
+RUN dnf -y --setopt=install_weak_deps=False install kernel-core iproute util-linux-core && dnf clean all
+DOCKER
+root=$(mktemp -d)
+container=$(docker create fedora-kernel)
+trap 'docker rm "$container" >/dev/null' EXIT
+docker export "$container" | tar -C "$root" -xf -
+kernel=$(find "$root/usr/lib/modules" -name vmlinuz -type f -print -quit)
+test -s "$kernel"
+cp "$kernel" vmlinuz
+cp target/debug/fedora-probe "$root/check"
+cat > "$root/batcave-init" <<'INIT'
+#!/bin/bash
+set -ex
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tracefs tracefs /sys/kernel/tracing
+ip link set lo up
+uname -r
+rpm -q bpftrace
+/check
+echo BATCAVE_FEDORA_OK
+echo o >/proc/sysrq-trigger
+INIT
+chmod +x "$root/batcave-init"
+# Exclude modules and cached packages. All probes and loopback are built in.
+(cd "$root"; find . -path ./usr/lib/modules -prune -o -print0 | cpio -o --null -H newc --owner=0:0) > image.cpio
+# The guest has no network adapter, shared filesystem or disk.
+timeout 180 qemu-system-x86_64 -M accel=kvm:tcg -m 4096 -smp 2 -nic none -nographic -no-reboot \
+  -kernel vmlinuz -initrd image.cpio -append 'rdinit=/batcave-init console=ttyS0 panic=1 quiet' | tee guest.log
+grep -q '^BATCAVE_FEDORA_OK' guest.log

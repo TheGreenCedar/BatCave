@@ -14,3 +14,5 @@ jobs:
           persist-credentials: false
       - name: Check the installed Fedora tracer on the runner kernel
         run: bash scripts/check-fedora-probe.sh
+      - name: Exercise the same probe on the Fedora 45 kernel
+        run: bash scripts/check-fedora-kernel.sh
