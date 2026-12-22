@@ -77,9 +77,6 @@ pub fn live_check() {
     println!("Helper exited and was reaped");
 }
 RS
-# Surface the reader's rejected diagnostics in this isolated test binary.
-sed -i '/^    let line = line.trim();$/i\    if !is_protocol_line(line) { eprintln!("Tracer: {line}"); }' src/linux_network.rs
-sed -i '/if !message.is_empty() .* !is_protocol_line(message) {/a\                    eprintln!("Tracer: {message}");' src/linux_network.rs
 cargo +stable build
 docker build -t fedora-trace - <<'DOCKER'
 FROM registry.fedoraproject.org/fedora:45
