@@ -79,21 +79,21 @@ ETW event/buffer callback age is delivery freshness, not proof that `ProcessTrac
 - Aggregate CPU, kernel CPU, logical CPU deltas, memory, swap, block-device I/O totals/rates, and interface network totals/rates.
 - Process identity, PID, parent PID, start time, RSS/private memory, virtual memory, process I/O totals, thread count, and file descriptor count.
 
-Linux process-network attribution is optional. System network totals remain available without it. The collector uses `bpftrace` 0.22.0 or newer for synchronous map iteration, keyed existence checks and controlled map printing on exit. Standard collection probes `__sock_sendmsg` and `sock_recvmsg`. Some kernels bypass the `sock_sendmsg` wrapper.
+Linux process-network attribution is optional. System network totals remain available without it. The collector uses `bpftrace` 0.22.0 or newer for synchronous map iteration, keyed existence checks and controlled map printing on exit. Where available, BatCave uses the kernel’s `sock_send_length` and `sock_recv_length` tracepoints. These report completed operations even on kernels that bypass the `sock_sendmsg` wrapper. It counts positive byte results for IPv4 and IPv6 and excludes receive peeks.
 
 #### Fedora setup
 
 Open **Collection limited → Enable per-app network** in a normal desktop session. Fedora asks for administrator approval through polkit. The prompt can name Python 3 because the app runs an embedded helper with the system interpreter in isolated mode. BatCave itself keeps standard access.
 
-The helper checks kernel symbols, then uses Fedora’s configured DNF repositories to install or update `bpftrace` if needed. The package remains installed. No permanent tracing permission or startup service is added. Each new BatCave session needs fresh approval when standard access is insufficient. If you quit during a package transaction, DNF can finish it. Closing the app closes the helper’s control pipe and stops its probe.
+The helper checks the kernel’s socket events and fallback symbols, then uses Fedora’s configured DNF repositories to install or update `bpftrace` if needed. The package remains installed. No permanent tracing permission or startup service is added. Each new BatCave session needs fresh approval when standard access is insufficient. If you quit during a package transaction, DNF can finish it. Closing the app closes the helper’s control pipe and stops its probe.
 
-The helper uses the same fixed probe and selects the `sock_sendmsg` pair only when `__sock_sendmsg` is absent. Setup requires validated intervals containing both directions of a local UDP transfer by the helper. Its own traffic is excluded from app rates. A missing probe, denied request or failed verification leaves standard monitoring available. A restricted launcher with `NoNewPrivs` prevents the approval prompt. Reopen the AppImage from the normal desktop session.
+Setup requires validated intervals containing both directions of a local UDP transfer by the helper. Its own traffic is excluded from app rates. A missing probe, denied request or failed verification leaves standard monitoring available. A restricted launcher with `NoNewPrivs` prevents the approval prompt. Reopen BatCave from the normal desktop session.
 
-Each entry clears orphaned per-thread family state before accepting IPv4 or IPv6. A missed return therefore cannot attribute later Unix-domain traffic as IP traffic or consume attribution capacity.
+If either socket event lacks the required fields, the helper falls back to matching function entry and return probes on `__sock_sendmsg` (or `sock_sendmsg`) and `sock_recvmsg`. Each entry clears orphaned per-thread family state before accepting IPv4 or IPv6. A missed return therefore cannot attribute later Unix-domain traffic as IP traffic or consume attribution capacity.
 
 #### Epoch validation
 
-Each one-second boundary starts a new in-kernel epoch. The epoch that just closed waits for a full interval; the previous epoch is then drained. This grace covers bounded, non-sleeping kprobe programs that observed the old epoch while it was active. Every later sweep counts keys older than its drain target and fails if it finds one.
+Each one-second boundary starts a new in-kernel epoch. The epoch that just closed waits for a full interval; the previous epoch is then drained. This grace covers bounded, non-sleeping probe programs that observed the old epoch while it was active. Every later sweep counts keys older than its drain target and fails if it finds one.
 
 The probe's protocol v2 holds each validated epoch in Rust until the next complete epoch boundary. Ordered receive and transmit sections contain copied scalar entries, count and byte summaries, stale-key and in-band overflow counts, a monotonic epoch, and a final marker. A mismatch, stale key, overflow, missing boundary, missing marker, or missing epoch rejects the interval without consuming the held epoch. Validated windows accumulate until the 500/1000/2000/5000 ms app cadence consumes them.
 
@@ -101,7 +101,7 @@ The probe's protocol v2 holds each validated epoch in Rust until the next comple
 
 Maps have a hard 16,384-key limit and an 8,192-key soft insertion limit. The spare half reserves one check-to-insert race per configured CPU. Startup rejects hosts with more than 8,192 configured CPUs. Existing keys may keep accumulating above the soft limit.
 
-The child writes stderr and protocol output to the same pipe, preserving write order for the single reader. Any non-protocol diagnostic is fatal. The ordered overflow fields independently detect capacity loss.
+The child writes stderr and protocol output to the same pipe, preserving write order for the single reader. Any non-protocol diagnostic is fatal. Starting with bpftrace 0.24, BatCave checks map deletion results and rejects the sample on failure. Older supported versions have no deletion return value. The ordered overflow fields independently detect capacity loss.
 
 Shutdown reaps the child and joins the reader. A killed child, pipe EOF or error, malformed output, diagnostic, or missing interval makes attribution unavailable. Startup and post-spawn failures share three attempts, 30 seconds apart. Only a complete publishable interval resets that failure episode.
 
