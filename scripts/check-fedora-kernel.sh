@@ -34,7 +34,18 @@ mkdir -p "/usr/lib/modules/$(uname -r)"
 ip link set lo up
 uname -r
 rpm -q bpftrace
-/check
+if ! /check; then
+  # Keep the VM failure actionable even if the protocol only reports the
+  # compiler summary before the app closes its pipe.
+  set +e
+  ls -ld /tmp /sys/kernel/btf/vmlinux
+  cat /sys/kernel/tracing/events/sock/sock_{send,recv}_length/format
+  bpftrace --info
+  bpftrace --dry-run -e 'BEGIN { printf("start"); }'
+  bpftrace --dry-run -e 'tracepoint:sock:sock_send_length,tracepoint:sock:sock_recv_length { @bytes[args.family, args.flags] = sum(args.ret); }'
+  bpftrace --dry-run -e 'rawtracepoint:sock_send_length,rawtracepoint:sock_recv_length { @events[pid] = count(); }'
+  exit 1
+fi
 echo BATCAVE_FEDORA_OK
 INIT
 chmod +x "$root/batcave-init"
