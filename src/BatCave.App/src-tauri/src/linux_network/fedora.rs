@@ -14,10 +14,18 @@ fn helper_command() -> Command {
     // No webview values, user files, shell, or writable helper paths cross
     // this boundary. -I -S excludes user imports and Python startup hooks.
     let source = format!(
-        "{}\nsys.exit(run({:?}, {:?}, {}))\n",
+        "{}\nsys.exit(run({:?}, {:?}, {:?}, {:?}, {}))\n",
         include_str!("fedora_helper.py"),
-        BPFTRACE_SCRIPT,
+        (
+            bpftrace_script(KPROBES, false),
+            bpftrace_script(KPROBES, true)
+        ),
+        (
+            bpftrace_script(SOCKET_EVENTS, false),
+            bpftrace_script(SOCKET_EVENTS, true)
+        ),
         MIN_BPFTRACE_VERSION,
+        DELETE_RETURNS_BOOL,
         BPFTRACE_SOFT_MAP_KEYS,
     );
     let mut command = Command::new("/usr/bin/pkexec");
@@ -174,6 +182,10 @@ mod tests {
 from types import SimpleNamespace
 import io
 def fake_symbols(*args):
+    if args[0].startswith('/sys/kernel/tracing/'):
+        if scenario == 'tracepoints':
+            return io.BytesIO(b'field:__u16 family; field:int ret; field:int flags;')
+        raise FileNotFoundError()
     names = b'sock_recvmsg sock_sendmsg'
     if scenario == 'installed':
         names += b' __sock_sendmsg'
@@ -191,6 +203,8 @@ def fake_run(args, **options):
             return SimpleNamespace(stdout=b'bpftrace v0.21.1')
         if scenario in ('missing', 'failure') and not installed:
             raise FileNotFoundError()
+        if scenario == 'legacy':
+            return SimpleNamespace(stdout=b'bpftrace v0.22.0')
         return SimpleNamespace(stdout=b'bpftrace v0.26.1')
     assert scenario in ('missing', 'old', 'failure')
     assert args == ['/usr/bin/dnf', '-y', 'upgrade' if scenario == 'old' else 'install', 'bpftrace']
@@ -201,7 +215,7 @@ class FakeProbe:
     def __init__(self, args, **options):
         assert args[:5] == [TRACE, '-q', '-B', 'line', '-e']
         expected = sys.argv[2]
-        if scenario != 'installed':
+        if scenario not in ('installed', 'tracepoints'):
             expected = expected.replace(':__sock_sendmsg ', ':sock_sendmsg ')
         assert args[5] == expected and args[6:] == ['8192']
         assert loopback()
@@ -237,14 +251,21 @@ os.path.exists = lambda path: scenario == 'old'
             "-c",
             &format!("{definitions}\n{fixture}\nsys.exit(run({call}"),
             scenario,
-            BPFTRACE_SCRIPT,
+            &bpftrace_script(
+                if scenario == "tracepoints" {
+                    SOCKET_EVENTS
+                } else {
+                    KPROBES
+                },
+                scenario != "legacy",
+            ),
         ]);
         command
     }
 
     #[test]
     fn setup_recovers_exhausted_collector_and_preserves_verified_interval() {
-        for scenario in ["missing", "old", "installed"] {
+        for scenario in ["missing", "old", "installed", "legacy", "tracepoints"] {
             let monitor =
                 verified_monitor(simulated(scenario), Duration::from_secs(3), || Ok(())).unwrap();
             let mut attribution =

@@ -1,0 +1,18 @@
+name: Fedora network probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.repository == 'TheGreenCedar/BatCave' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the installed Fedora tracer on the runner kernel
+        run: bash scripts/check-fedora-probe.sh
+      - name: Exercise the same probe on the Fedora 45 kernel
+        run: bash scripts/check-fedora-kernel.sh
