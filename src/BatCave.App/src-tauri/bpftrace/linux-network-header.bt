@@ -1,0 +1,13 @@
+config = {
+  max_map_keys=16384;
+  print_maps_on_exit=0
+}
+
+// $1 is the launcher-enforced 8192-key soft limit. The remaining 8192 hard-map
+// slots reserve one concurrent check-to-insert race per configured CPU. A new
+// key that reaches the soft limit is reported in-band; existing keys continue
+// accumulating.
+BEGIN {
+  @batcave_epoch = 1;
+  printf("BATCAVE_NETWORK_PROTOCOL 2\n");
+}

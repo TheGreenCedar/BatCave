@@ -13,14 +13,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the installed Fedora tracer on the runner kernel
-        run: |
-          docker build -t fedora-trace - <<'DOCKER'
-          FROM registry.fedoraproject.org/fedora:45
-          RUN dnf -y install bpftrace python3
-          DOCKER
-          timeout 45 docker run --rm --network none --pid host --privileged \
-            -v /sys/kernel/tracing:/sys/kernel/tracing:ro \
-            -v "$PWD/src/BatCave.App/src-tauri/bpftrace:/probe:ro" \
-            -v "$PWD/src/BatCave.App/src-tauri/src/linux_network:/helper:ro" \
-            -v "$PWD/scripts/check-fedora-probe.py:/check.py:ro" \
-            fedora-trace python3 -u /check.py
+        run: bash scripts/check-fedora-probe.sh

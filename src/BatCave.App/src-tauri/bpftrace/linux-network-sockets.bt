@@ -1,0 +1,24 @@
+// Measure successful socket operations after the kernel has determined the
+// byte count. The sendmsg wrapper can be bypassed even when its symbol exists.
+tracepoint:sock:sock_send_length {
+  $epoch = @batcave_epoch;
+  if ((args.family == 2 || args.family == 10) && args.ret > 0) {
+    if (has_key(@batcave_tx, (pid, $epoch)) || (uint64)len(@batcave_tx) < $1) {
+      @batcave_tx[pid, $epoch] = sum((int64)args.ret);
+    } else {
+      @batcave_tx_overflow[$epoch] = (uint64)1;
+    }
+  }
+}
+
+tracepoint:sock:sock_recv_length {
+  $epoch = @batcave_epoch;
+  // MSG_PEEK reads without consuming data.
+  if ((args.family == 2 || args.family == 10) && args.ret > 0 && (args.flags & 2) == 0) {
+    if (has_key(@batcave_rx, (pid, $epoch)) || (uint64)len(@batcave_rx) < $1) {
+      @batcave_rx[pid, $epoch] = sum((int64)args.ret);
+    } else {
+      @batcave_rx_overflow[$epoch] = (uint64)1;
+    }
+  }
+}

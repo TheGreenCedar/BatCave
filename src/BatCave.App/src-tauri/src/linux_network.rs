@@ -43,20 +43,57 @@ const RX_END: &str = "BATCAVE_NETWORK_RX_END";
 const TX_BEGIN: &str = "BATCAVE_NETWORK_TX_BEGIN";
 const TX_ENTRY: &str = "BATCAVE_NETWORK_TX";
 const TX_END: &str = "BATCAVE_NETWORK_TX_END";
-const BPFTRACE_SCRIPT: &str = include_str!("../bpftrace/linux-network-attribution.bt");
+const DELETE_RETURNS_BOOL: (u64, u64, u64) = (0, 24, 0);
+const KPROBES: &str = include_str!("../bpftrace/linux-network-kprobes.bt");
+const SOCKET_EVENTS: &str = include_str!("../bpftrace/linux-network-sockets.bt");
 
-fn bpftrace_script() -> &'static str {
-    BPFTRACE_SCRIPT
+fn bpftrace_script(probes: &str, check_delete: bool) -> String {
+    let header = include_str!("../bpftrace/linux-network-header.bt");
+    let interval = include_str!("../bpftrace/linux-network-attribution.bt");
+    let script = format!("{header}\n{probes}\n{interval}");
+    if !check_delete {
+        return script;
+    }
+    // 0.22–0.23 delete() is void. On newer tracers a discarded result can
+    // itself emit a warning, and a failed deletion invalidates the interval.
+    let mut checked = String::new();
+    for line in script.lines() {
+        let statement = line.trim();
+        if statement.starts_with("delete(") {
+            let call = statement.trim_end_matches(';');
+            checked.push_str(&format!(
+                r#"if (!{call}) {{ printf("BATCAVE_NETWORK_DELETE_FAILED\n"); }}"#
+            ));
+        } else {
+            checked.push_str(line);
+        }
+        checked.push('\n');
+    }
+    checked
 }
 
-fn bpftrace_command() -> Command {
+fn bpftrace_command(version: (u64, u64, u64)) -> Command {
+    let probes = if ["sock_send_length", "sock_recv_length"]
+        .iter()
+        .all(|event| {
+            std::fs::read_to_string(format!("/sys/kernel/tracing/events/sock/{event}/format"))
+                .is_ok_and(|format| {
+                    [" family;", " ret;", " flags;"]
+                        .iter()
+                        .all(|field| format.contains(field))
+                })
+        }) {
+        SOCKET_EVENTS
+    } else {
+        KPROBES
+    };
     let mut command = Command::new("bpftrace");
     command
         .arg("-q")
         .arg("-B")
         .arg("line")
         .arg("-e")
-        .arg(bpftrace_script())
+        .arg(bpftrace_script(probes, version >= DELETE_RETURNS_BOOL))
         .arg(BPFTRACE_SOFT_MAP_KEYS.to_string())
         .env("BPFTRACE_MAX_MAP_KEYS", BPFTRACE_MAX_MAP_KEYS.to_string());
     command
@@ -237,9 +274,9 @@ struct LinuxNetworkAttributionMonitor {
 
 impl LinuxNetworkAttributionMonitor {
     fn start() -> Result<Self, String> {
-        ensure_bpftrace_available()?;
+        let version = ensure_bpftrace_available()?;
         ensure_map_insert_reserve()?;
-        Self::spawn(bpftrace_command())
+        Self::spawn(bpftrace_command(version))
     }
 
     fn spawn(command: Command) -> Result<Self, String> {
@@ -639,7 +676,7 @@ fn average_bytes_per_second(bytes: u64, interval_count: u64) -> u64 {
     u64::try_from(rate).unwrap_or(u64::MAX)
 }
 
-fn ensure_bpftrace_available() -> Result<(), String> {
+fn ensure_bpftrace_available() -> Result<(u64, u64, u64), String> {
     let output = Command::new("bpftrace")
         .arg("--version")
         .stdin(Stdio::null())
@@ -672,7 +709,7 @@ fn ensure_bpftrace_available() -> Result<(), String> {
             MIN_BPFTRACE_VERSION.2
         ));
     }
-    Ok(())
+    Ok(installed)
 }
 
 fn parse_bpftrace_version(output: &str) -> Option<(u64, u64, u64)> {
@@ -1035,7 +1072,7 @@ mod tests {
         assert_ne!(IPV4_SOCKET_FAMILY, 1, "AF_UNIX must stay excluded");
         assert_ne!(IPV6_SOCKET_FAMILY, 1, "AF_UNIX must stay excluded");
 
-        let script = bpftrace_script();
+        let script = bpftrace_script(KPROBES, false);
         assert!(script.contains("kprobe:__sock_sendmsg"));
         assert!(script.contains("kretprobe:__sock_sendmsg"));
         assert!(!script.contains("kprobe:sock_sendmsg"));
@@ -1059,7 +1096,7 @@ mod tests {
                 .find(&format!("if (has_key({family_map}, tid))"))
                 .unwrap_or_else(|| panic!("{probe} must guard stale family state"));
             let stale_delete = entry
-                .find(&format!("delete({family_map}[tid])"))
+                .find(&format!("delete({family_map}, tid)"))
                 .unwrap_or_else(|| panic!("{probe} must clear stale family state"));
             let family_read = entry
                 .find("$family = $socket->sk->__sk_common.skc_family")
@@ -1071,13 +1108,13 @@ mod tests {
         }
         assert!(script.contains("$family == 2 || $family == 10"));
         assert_eq!(script.matches("$family == 2 || $family == 10").count(), 2);
-        assert_eq!(script.matches("(int64)retval > 0").count(), 2);
+        assert_eq!(script.matches("(int32)retval > 0").count(), 2);
         assert_eq!(script.matches("sum((int64)retval)").count(), 2);
         assert_eq!(script.matches("if ($family != 0)").count(), 2);
         assert!(!script.contains("$family == 1 ||"));
         assert!(!script.contains("|| $family == 1)"));
-        assert!(script.contains("delete(@batcave_tx_family[tid])"));
-        assert!(script.contains("delete(@batcave_rx_family[tid])"));
+        assert!(script.contains("delete(@batcave_tx_family, tid)"));
+        assert!(script.contains("delete(@batcave_rx_family, tid)"));
         assert!(script.contains("@batcave_tx[pid, $epoch] = sum"));
         assert!(script.contains("@batcave_rx[pid, $epoch] = sum"));
         assert_eq!(EPOCH_GRACE_INTERVALS, 1);
@@ -1151,7 +1188,7 @@ mod tests {
 
     #[test]
     fn launcher_keeps_runtime_warnings_visible() {
-        let command = bpftrace_command();
+        let command = bpftrace_command((0, 26, 0));
         let arguments = command
             .get_args()
             .map(|argument| argument.to_string_lossy().into_owned())

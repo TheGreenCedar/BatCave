@@ -17,19 +17,34 @@ def client_closed(timeout):
     return bool(select.select([0], [], [], timeout)[0])
 
 
-def supported(minimum):
+def tracer_version():
     try:
         version = subprocess.run(
             [TRACE, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, env=ENV, timeout=10, check=True,
         ).stdout
     except (OSError, subprocess.SubprocessError):
-        return False
+        return (0, 0, 0)
     match = re.search(rb"\bv(\d+)\.(\d+)\.(\d+)", version)
-    return bool(match and tuple(map(int, match.groups())) >= minimum)
+    return tuple(map(int, match.groups())) if match else (0, 0, 0)
 
 
-def select_probe(probe):
+def socket_events_available():
+    for event in ("sock_send_length", "sock_recv_length"):
+        try:
+            with open(f"/sys/kernel/tracing/events/sock/{event}/format", "rb") as stream:
+                fields = stream.read()
+        except OSError:
+            return False
+        if not all(field in fields for field in (b" family;", b" ret;", b" flags;")):
+            return False
+    return True
+
+
+def select_probe(kprobes, sockets):
+    if socket_events_available():
+        return sockets
+
     # Some Fedora kernels inline __sock_sendmsg. Never attach both pairs.
     symbols = set()
     with open("/proc/kallsyms", "rb") as lines:
@@ -40,9 +55,9 @@ def select_probe(probe):
     if b"sock_recvmsg" not in symbols:
         return None
     if b"__sock_sendmsg" in symbols:
-        return probe
+        return kprobes
     if b"sock_sendmsg" in symbols:
-        return probe.replace(":__sock_sendmsg ", ":sock_sendmsg ")
+        return tuple(p.replace(":__sock_sendmsg ", ":sock_sendmsg ") for p in kprobes)
     return None
 
 
@@ -55,24 +70,27 @@ def loopback():
         return local.recvmsg(7)[0] == b"BatCave"
 
 
-def run(probe, minimum, limit):
+def run(kprobes, sockets, minimum, checked_delete_version, limit):
     os.chdir("/")
     if client_closed(0):
         return PROBE_FAILED
-    probe = select_probe(probe)
-    if not probe:
+    probes = select_probe(kprobes, sockets)
+    if not probes:
         return 22
-    if not supported(minimum):
+    version = tracer_version()
+    if version < minimum:
         operation = "upgrade" if os.path.exists(TRACE) else "install"
         # Let any package transaction finish even if the GUI exits mid-install.
         result = subprocess.run(
             ["/usr/bin/dnf", "-y", operation, "bpftrace"], env=ENV,
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        if result.returncode or not supported(minimum):
+        version = tracer_version()
+        if result.returncode or version < minimum:
             return INSTALL_FAILED
     if client_closed(0):
         return PROBE_FAILED
+    probe = probes[1 if version >= checked_delete_version else 0]
     with subprocess.Popen(
         [TRACE, "-q", "-B", "line", "-e", probe, str(limit)], env=ENV,
         stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT,
