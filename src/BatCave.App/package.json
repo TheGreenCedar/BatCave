@@ -47,16 +47,16 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
-    "@tauri-apps/cli": "2.13.0",
+    "@tauri-apps/cli": "2.13.1",
     "@types/node": "26.6.12",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "postcss": "8.5.35",
-    "svelte": "5.60.2",
-    "svelte-check": "4.8.0",
+    "svelte": "5.61.1",
+    "svelte-check": "4.8.1",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vite": "8.4.2"
+    "vite": "8.4.4"
   }
 }
