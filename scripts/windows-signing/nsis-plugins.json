@@ -1,0 +1,7 @@
+{
+  "NSISdl.dll": "d3e61c4df837625ac0503cea5b6765a04d37fc35399899a5503b53a3108bfbf6",
+  "StartMenu.dll": "39870682e7d1c026cd2b33ca25591db28250dde17de7eb1feec404222d534ffc",
+  "System.dll": "afe032f942e2ed0bf7494ec08ba813f5739fb522c640bde81d30ecaf9f894432",
+  "nsDialogs.dll": "9c76f4d53ceee2a471c936e0899688405e1009ce962d140e9acb49ed68d114cb",
+  "nsis_tauri_utils.dll": "fc918620b9b0cf5166bf2d341e961c60a10b27161f668225e6bff41e5371a8b9"
+}

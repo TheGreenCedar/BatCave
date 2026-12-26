@@ -134,6 +134,29 @@ test("accepts primary-only trust only for the exact approved WebView payload", (
   assert.equal(validateWindowsSigningInventory(signing, tag, sourceSha, contractAssets(tag)), signing);
 });
 
+test("binds 0.2.3 to the reviewed Microsoft helper without changing 0.2.2 or future tags", () => {
+  const reviewed = "sha256:baa78c71c5615533a1ee0c4d2ca2ea3fd24dae01965f9033ac530a61b5aa93a0";
+  for (const tag of ["v0.2.2", "v0.2.3", "v0.2.4"]) {
+    const signing = windowsSigningFixture(tag);
+    const helper = signing.files.find(({ name }) => name === "MicrosoftEdgeWebview2Setup.exe");
+    helper.sha256 = reviewed;
+    helper.signtool_policy = "pa_primary_0";
+    const verify = () => validateWindowsSigningInventory(signing, tag, sourceSha, contractAssets(tag));
+    if (tag !== "v0.2.3") {
+      assert.throws(verify, /not fully verified/u);
+      continue;
+    }
+    assert.equal(verify(), signing);
+    helper.publisher_subject = "CN=EdgeBuild";
+    assert.throws(verify, /trusted Microsoft signature/u);
+    helper.publisher_subject = "CN=Microsoft Corporation";
+    helper.sha256 = "sha256:aa0d34bc63ae42c4f6164c2ee6ecfdf573004a2d073234ef23394a8d8ada2577";
+    assert.throws(verify, /not fully verified/u);
+    helper.signtool_policy = "pa_all";
+    assert.throws(verify, /not fully verified/u);
+  }
+});
+
 test("accepts an explicitly approved main-tip candidate", () => {
   assert.deepEqual(
     verifyReleaseCandidateIdentity({
@@ -533,6 +556,10 @@ test("inventory CLI retains signing-only evidence and rejects a missing selected
     fs.mkdirSync(assets);
     for (const { name } of contractAssets(tag)) fs.writeFileSync(path.join(assets, name), assetContents(name));
     const signing = windowsSigningFixture(tag);
+    if (tag === "v0.2.3") {
+      signing.files.find(({ name }) => name === "MicrosoftEdgeWebview2Setup.exe").sha256 =
+        "sha256:baa78c71c5615533a1ee0c4d2ca2ea3fd24dae01965f9033ac530a61b5aa93a0";
+    }
     const signingFile = path.join(root, "signing.json");
     fs.writeFileSync(signingFile, JSON.stringify(signing));
     const output = path.join(root, "candidate.json");
