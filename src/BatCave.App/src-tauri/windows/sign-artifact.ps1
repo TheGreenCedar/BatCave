@@ -28,6 +28,22 @@ if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
     throw "Tauri requested signing for a missing file: $target"
 }
 
+# Tauri passes the NSIS 3.13 plugins and nsis_tauri_utils 0.6.1 through this hook.
+# Preserve upstream bytes and never apply the BatCave publisher signature to a DLL.
+$plugins = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../target/release/nsis/x64/Plugins/x86-unicode"))
+$inPlugins = [IO.Path]::GetDirectoryName($target) -ieq $plugins
+if ($inPlugins -or [IO.Path]::GetExtension($target) -ieq ".dll") {
+    $pins = Get-Content -LiteralPath (Join-Path $PSScriptRoot "../../../../scripts/windows-signing/nsis-plugins.json") -Raw |
+        ConvertFrom-Json -AsHashtable
+    $name = [IO.Path]::GetFileName($target)
+    if (-not $inPlugins -or -not $pins.ContainsKey($name) -or
+        (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ine $pins[$name]) {
+        throw "Unrecognized NSIS plugin path or SHA-256: $target"
+    }
+    Write-Host "Preserved pinned NSIS plugin $name."
+    return
+}
+
 $existing = Get-AuthenticodeSignature -LiteralPath $target
 if ($existing.Status -eq [System.Management.Automation.SignatureStatus]::Valid -and
     $existing.SignerCertificate.Subject -cmatch '^CN=Albert Najjar(?:,|$)' -and

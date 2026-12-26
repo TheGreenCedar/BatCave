@@ -127,23 +127,7 @@ jobs:
           git diff --quiet HEAD^ HEAD -- $policy
           if ($LASTEXITCODE -eq 0) { exit 0 }
           if ($LASTEXITCODE -ne 1) { throw 'Could not compare signing policies.' }
-          $pin = (Get-Content $policy -Raw | ConvertFrom-Json).upstream_primary_signature_exception
-          $helper = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
-          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $helper -TimeoutSec 60
-          $hash = (Get-FileHash $helper -Algorithm SHA256).Hash.ToLowerInvariant()
-          $signature = Get-AuthenticodeSignature $helper
-          Write-Host "WebView2 SHA-256 $hash"
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -cnotmatch '^CN=Microsoft Corporation,' -or !$signature.TimeStamperCertificate) {
-            throw 'Expected a valid timestamped Microsoft signature.'
-          }
-          & $env:BATCAVE_SIGNTOOL_PATH verify /pa /all /v $helper
-          if ($LASTEXITCODE -ne 0) {
-            if ($LASTEXITCODE -ne 1 -or $hash -cne $pin.sha256 -or (Split-Path $helper -Leaf) -cne $pin.name) {
-              throw 'Unrecognized Microsoft helper or verification error.'
-            }
-            Write-Warning 'The matching helper needs primary signature verification.'
-            & $env:BATCAVE_SIGNTOOL_PATH verify /pa /ds 0 /tw /v $helper
-          }
+          ./scripts/prepare-windows-webview.ps1 -Destination "$env:RUNNER_TEMP/webview-check"
 
       - name: Exercise the isolated Windows signing test profile
         timeout-minutes: 5

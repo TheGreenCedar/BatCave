@@ -1,3 +1,4 @@
+import "./windows-nsis-plugins.test.mjs";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -19,7 +20,9 @@ const json = (file) => JSON.parse(read(file));
 const sourceSha = "0123456789abcdef0123456789abcdef01234567";
 const webViewException = {
   name: "MicrosoftEdgeWebview2Setup.exe",
-  sha256: "aa0d34bc63ae42c4f6164c2ee6ecfdf573004a2d073234ef23394a8d8ada2577",
+  url: "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/9712cd13-5db8-48a4-8252-116d1e072184/MicrosoftEdgeWebview2Setup.exe",
+  bytes: 1860304,
+  sha256: "baa78c71c5615533a1ee0c4d2ca2ea3fd24dae01965f9033ac530a61b5aa93a0",
   signature_index: 0,
 };
 
@@ -494,6 +497,9 @@ test("keeps optional Artifact Signing isolated and preserves its byte order", ()
   assert.match(signedJob, /BATCAVE_WINDOWS_SIGNING_PROFILE: production/u);
   assert.ok(signedJob.indexOf("Validate protected Azure signing inputs") < signedJob.indexOf("Azure/login@"));
   assert.ok(signedJob.indexOf("Azure/login@") < signedJob.indexOf("prepare-artifact-signing-metadata.ps1"));
+  const webview = signedJob.indexOf("prepare-windows-webview.ps1");
+  assert.ok(webview > 0 && webview < signedJob.indexOf("Azure/login@"));
+  assert.match(read(".github/workflows/validation.yml"), /prepare-windows-webview.ps1/u);
   const signedBuild = signedJob.indexOf("run: ./scripts/build-signed-windows-release.ps1");
   const generatedContract = signedJob.indexOf("npm run verify:windows-installer-generated");
   const finalizedSignature = signedJob.indexOf("target/release/batcave-verify-updater-signature.exe");

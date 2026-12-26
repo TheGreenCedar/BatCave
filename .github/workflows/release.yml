@@ -282,15 +282,19 @@ jobs:
             }
           }
 
+      - name: Prepare pinned Artifact Signing tools
+        shell: pwsh
+        run: ./scripts/install-artifact-signing-tools.ps1 -Destination "${{ runner.temp }}/artifact-signing-tools"
+
+      - name: Verify the pinned WebView2 installer before signing
+        shell: pwsh
+        run: ./scripts/prepare-windows-webview.ps1 -Destination "$env:LOCALAPPDATA/tauri"
+
       - uses: Azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ env.AZURE_CLIENT_ID }}
           tenant-id: ${{ env.AZURE_TENANT_ID }}
           subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Prepare pinned Artifact Signing tools
-        shell: pwsh
-        run: ./scripts/install-artifact-signing-tools.ps1 -Destination "${{ runner.temp }}/artifact-signing-tools"
 
       - name: Prepare Azure CLI signing metadata
         shell: pwsh

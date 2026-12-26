@@ -22,6 +22,12 @@ const webviewException = JSON.parse(
   ),
 ).upstream_primary_signature_exception;
 
+// Rechecking 0.2.2 still requires its original helper, never the current one.
+const webviewDigests = new Map([
+  ["v0.2.2", "aa0d34bc63ae42c4f6164c2ee6ecfdf573004a2d073234ef23394a8d8ada2577"],
+  ["v0.2.3", webviewException.sha256],
+]);
+
 function exactObjectKeys(value, expected, owner) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${owner} must be an object`);
@@ -219,12 +225,12 @@ export function validateWindowsSigningInventory(inventory, tag, sourceSha, asset
     if (!UTC_TIMESTAMP.test(record.rfc3161_timestamp_utc)) {
       throw new Error(`windows signing inventory record ${record.name} has an invalid timestamp`);
     }
-    const pinnedPrimarySignature =
-      tag === "v0.2.2" &&
-      record.name === webviewException.name &&
-      record.sha256 === `sha256:${webviewException.sha256}` &&
-      record.signtool_policy === "pa_primary_0";
+    const helper = record.name === webviewException.name;
+    const approvedDigest = webviewDigests.get(tag);
+    const pinnedHelper = helper && approvedDigest && record.sha256 === `sha256:${approvedDigest}`;
+    const pinnedPrimarySignature = pinnedHelper && record.signtool_policy === "pa_primary_0";
     if (
+      (helper && tag === "v0.2.3" && !pinnedHelper) ||
       record.authenticode_status !== "valid" ||
       (record.signtool_policy !== "pa_all" && !pinnedPrimarySignature)
     ) {
