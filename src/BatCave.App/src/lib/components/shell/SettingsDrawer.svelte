@@ -2,9 +2,7 @@
   import ArrowClockwise from "phosphor-svelte/lib/ArrowClockwise";
   import Pause from "phosphor-svelte/lib/Pause";
   import Play from "phosphor-svelte/lib/Play";
-  import X from "phosphor-svelte/lib/X";
-  import { focusDialogStart, trapDialogFocus } from "../../dialogFocus";
-  import { formatInterval } from "../../format";
+  import { formatInterval, formatHistoryDuration } from "../../format";
   import { platformPresentation, type PlatformPresentation } from "../../platformPresentation";
   import type { StableUpdateState } from "../../stableUpdate";
   import type {
@@ -14,6 +12,8 @@
     ThemeModePreference,
     ThemePreference,
   } from "../../themes";
+  import DrawerShell from "../ui/DrawerShell.svelte";
+  import SegmentedControl from "../ui/SegmentedControl.svelte";
 
   export let open = false;
   export let themeFamilyOptions: ThemeFamilyOption[];
@@ -48,42 +48,17 @@
   export let onResetHistory: () => void = () => {};
 
   let resetConfirm = false;
-  let dialog: HTMLDialogElement | null = null;
-  let opener: HTMLElement | null = null;
 
-  $: if (dialog) syncDialog(dialog, open);
-
-  function syncDialog(element: HTMLDialogElement, shouldOpen: boolean): void {
-    if (shouldOpen && !element.open) {
-      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      element.showModal();
-      focusDialogStart(element);
-    } else if (!shouldOpen && element.open) {
-      resetConfirm = false;
-      element.close();
-      restoreOpener();
-    }
-  }
-
-  function requestClose(): void {
-    resetConfirm = false;
-    dialog?.close();
-    restoreOpener();
-    onClose();
-  }
+  $: if (!open) resetConfirm = false;
+  $: modeSegmentedOptions = themeModeOptions.map((option) => ({
+    value: option.mode,
+    label: option.label,
+    ariaLabel: option.ariaLabel,
+  }));
 
   function handleClose(): void {
     resetConfirm = false;
-    restoreOpener();
-  }
-
-  function restoreOpener(): void {
-    opener?.focus();
-    opener = null;
-  }
-
-  function handleBackdropClick(event: MouseEvent): void {
-    if (event.target === event.currentTarget) requestClose();
+    onClose();
   }
 
   function requestReset(): void {
@@ -97,194 +72,180 @@
   }
 </script>
 
-<dialog
-  bind:this={dialog}
-  class="drawer-layer"
-  aria-labelledby="settings-title"
-  tabindex="-1"
-  oncancel={(event) => {
-    event.preventDefault();
-    requestClose();
-  }}
-  onclose={handleClose}
-  onkeydown={(event) => trapDialogFocus(event, dialog)}
-  onclick={handleBackdropClick}
+<DrawerShell
+  {open}
+  size="sm"
+  dialogClass="drawer-layer settings-drawer"
+  scrollClass="drawer-scroll"
+  ariaLabelledBy="settings-title"
+  closeLabel="Close settings"
+  onClose={handleClose}
 >
-  <div class="settings-drawer">
-    <header class="drawer-header">
+  <svelte:fragment slot="heading">
+    <h2 id="settings-title">Settings</h2>
+  </svelte:fragment>
+
+  <section class="settings-section">
+    <div class="settings-section-heading">
+      <h3 title="Pause or refresh live collection.">Monitoring</h3>
+    </div>
+    <div class="sampling-actions">
+      <button
+        class="ui-btn"
+        type="button"
+        disabled={runtimeMutationsDisabled}
+        onclick={onPaused}
+      >
+        {#if isPaused}
+          <Play size={16} weight="fill" aria-hidden="true" />
+        {:else}
+          <Pause size={16} weight="fill" aria-hidden="true" />
+        {/if}
+        <span>{isPaused ? "Resume monitoring" : "Pause monitoring"}</span>
+      </button>
+      <button class="ui-btn" type="button" onclick={onRefresh}>
+        <ArrowClockwise size={16} weight="bold" aria-hidden="true" />
+        <span>Refresh now</span>
+      </button>
+    </div>
+    {#if commandError}
+      <p class="command-error" role="alert">{commandError}</p>
+    {/if}
+  </section>
+
+  <section class="settings-section">
+    <div class="settings-section-heading">
+      <h3 title="Choose a color family and how it follows the system.">Appearance</h3>
+    </div>
+    <div class="theme-family-grid" aria-label="Theme family">
+      {#each themeFamilyOptions as option}
+        <button
+          class:active={themePreference.family === option.family}
+          type="button"
+          aria-label={option.ariaLabel}
+          aria-pressed={themePreference.family === option.family}
+          onclick={() => onThemeFamily(option.family)}
+        >
+          <span class={`theme-family-swatch theme-family-${option.family}`} aria-hidden="true"></span>
+          <span>{option.label}</span>
+        </button>
+      {/each}
+    </div>
+    <SegmentedControl
+      options={modeSegmentedOptions}
+      value={themePreference.mode}
+      ariaLabel="Appearance mode"
+      fullWidth={true}
+      extraClass="theme-mode-options"
+      onChange={(value) => onThemeMode(value as ThemeModePreference)}
+    />
+  </section>
+
+  <section class="settings-section">
+    <div class="settings-section-heading">
+      <h3 title="Adjust sampling cadence and chart history length.">Sampling &amp; history</h3>
+    </div>
+    <label class="setting-row">
+      <span>Refresh cadence</span>
+      <select
+        class="ui-select"
+        disabled={runtimeMutationsDisabled}
+        value={pollIntervalMs}
+        onchange={(event) => onPollInterval(Number(event.currentTarget.value))}
+      >
+        {#each pollIntervals as interval}
+          <option value={interval}>{formatInterval(interval)}</option>
+        {/each}
+      </select>
+    </label>
+    <label class="setting-row">
+      <span>Chart history</span>
+      <select
+        class="ui-select"
+        value={historyPointLimit}
+        onchange={(event) => onHistoryLimit(Number(event.currentTarget.value))}
+      >
+        {#each historyPointOptions as option}
+          <option value={option}>{formatHistoryDuration(option, pollIntervalMs)}</option>
+        {/each}
+      </select>
+    </label>
+  </section>
+
+  <section class="settings-section">
+    <div class="settings-section-heading">
+      <h3
+        title="Checks contact github.com only when you ask. Prereleases and downgrades are not offered; downloads must pass signature verification."
+      >
+        Updates
+      </h3>
+    </div>
+    <div class="privileged-card">
       <div>
-        <span>Preferences</span>
-        <h2 id="settings-title">Settings</h2>
+        <strong>Stable channel</strong>
+        <span aria-live="polite">{updateMessage}</span>
       </div>
       <button
-        class="icon-action"
+        class="ui-btn"
         type="button"
-        aria-label="Close settings"
-        data-dialog-initial-focus
-        onclick={requestClose}
+        disabled={updateStatus === "checking" ||
+          updateStatus === "installing" ||
+          updateStatus === "restart_required"}
+        onclick={updateStatus === "available" ? onInstallUpdate : onCheckForUpdates}
       >
-        <X size={20} weight="bold" aria-hidden="true" />
+        {updateStatus === "checking"
+          ? "Checking…"
+          : updateStatus === "installing"
+            ? "Installing…"
+            : updateStatus === "restart_required"
+              ? "Restart required"
+              : updateStatus === "available"
+                ? "Download and install"
+                : updateStatus === "error"
+                  ? "Retry"
+                  : "Check now"}
       </button>
-    </header>
+    </div>
+  </section>
 
-    <div class="drawer-scroll">
-      <section class="settings-section">
-        <div class="settings-section-heading">
-          <h3>Monitoring</h3>
-          <p>Pause or refresh live collection.</p>
-        </div>
-        <div class="sampling-actions">
-          <button type="button" disabled={runtimeMutationsDisabled} onclick={onPaused}>
-            {#if isPaused}<Play size={17} weight="fill" aria-hidden="true" />{:else}<Pause size={17} weight="fill" aria-hidden="true" />{/if}
-            {isPaused ? "Resume monitoring" : "Pause monitoring"}
-          </button>
-          <button type="button" onclick={onRefresh}>
-            <ArrowClockwise size={17} weight="bold" aria-hidden="true" />
-            Refresh now
-          </button>
-        </div>
-        {#if commandError}
-          <p class="command-error" role="alert">{commandError}</p>
-        {/if}
-      </section>
-
-      <section class="settings-section">
-        <div class="settings-section-heading">
-          <h3>Appearance</h3>
-          <p>Choose a color family and how it follows the system.</p>
-        </div>
-        <div class="theme-family-grid" aria-label="Theme family">
-          {#each themeFamilyOptions as option}
-            <button
-              class:active={themePreference.family === option.family}
-              type="button"
-              aria-label={option.ariaLabel}
-              aria-pressed={themePreference.family === option.family}
-              onclick={() => onThemeFamily(option.family)}
-            >
-              <span class={`theme-family-swatch theme-family-${option.family}`} aria-hidden="true"></span>
-              <span>{option.label}</span>
-            </button>
-          {/each}
-        </div>
-        <div class="segmented theme-mode-options" role="group" aria-label="Appearance mode">
-          {#each themeModeOptions as option}
-            <button
-              class:active={themePreference.mode === option.mode}
-              type="button"
-              aria-label={option.ariaLabel}
-              aria-pressed={themePreference.mode === option.mode}
-              onclick={() => onThemeMode(option.mode)}
-            >{option.label}</button>
-          {/each}
-        </div>
-      </section>
-
-      <section class="settings-section">
-        <div class="settings-section-heading">
-          <h3>Advanced sampling and chart history</h3>
-          <p>Adjust collection only when you need a different balance of detail and overhead.</p>
-        </div>
-        <label class="setting-row">
-          <span>Refresh cadence</span>
-          <select
-            disabled={runtimeMutationsDisabled}
-            value={pollIntervalMs}
-            onchange={(event) => onPollInterval(Number(event.currentTarget.value))}
-          >
-            {#each pollIntervals as interval}
-              <option value={interval}>{formatInterval(interval)}</option>
-            {/each}
-          </select>
-        </label>
-        <label class="setting-row">
-          <span>Chart history</span>
-          <select
-            value={historyPointLimit}
-            onchange={(event) => onHistoryLimit(Number(event.currentTarget.value))}
-          >
-            {#each historyPointOptions as option}
-              <option value={option}>{option} samples</option>
-            {/each}
-          </select>
-        </label>
-      </section>
-
-      <section class="settings-section">
-        <div class="settings-section-heading">
-          <h3>Updates</h3>
-          <p>BatCave checks the stable GitHub release channel only when you ask.</p>
+  <section class="settings-section">
+    <div class="settings-section-heading">
+      <h3 title="Runtime state stays local on this machine.">Local data</h3>
+    </div>
+    <div class="local-data-summary">
+      <span>Data directory</span>
+      <code class="data-directory">{dataDirectory || "Not available"}</code>
+    </div>
+    {#if adminAvailable}
+      <details class="ui-disclosure technical-disclosure settings-technical">
+        <summary>{presentation.privilegedAccessLabel}</summary>
+        <div class="privileged-card">
+          <div><strong>Current process</strong><span>{processStatus}</span></div>
         </div>
         <div class="privileged-card">
-          <div>
-            <strong>Stable channel</strong>
-            <span aria-live="polite">{updateMessage}</span>
-          </div>
-          <button
-            type="button"
-            disabled={updateStatus === "checking" ||
-              updateStatus === "installing" ||
-              updateStatus === "restart_required"}
-            onclick={updateStatus === "available" ? onInstallUpdate : onCheckForUpdates}
-          >
-            {updateStatus === "checking"
-              ? "Checking…"
-              : updateStatus === "installing"
-                ? "Installing…"
-                : updateStatus === "restart_required"
-                  ? "Restart required"
-                  : updateStatus === "available"
-                    ? "Download and install"
-                    : updateStatus === "error"
-                      ? "Retry"
-                      : "Check now"}
-          </button>
+          <div><strong>Privileged collection</strong><span>{adminStatus}</span></div>
         </div>
-        <p class="setting-note">
-          Checks contact github.com. Prereleases and downgrades are not offered; downloaded updates must pass signature verification.
-        </p>
-      </section>
+        <p class="setting-note">{adminNote}</p>
+      </details>
+    {/if}
+    <button class="ui-btn diagnostics-action" type="button" onclick={onOpenDiagnostics}>
+      Open diagnostics
+    </button>
+  </section>
 
-      <section class="settings-section">
-        <div class="settings-section-heading">
-          <h3>Local data and diagnostics</h3>
-          <p>Runtime state stays on this machine. Exact collector evidence is available on demand.</p>
-        </div>
-        <div class="local-data-summary">
-          <span>Data directory</span>
-          <code class="data-directory">{dataDirectory || "Not available"}</code>
-        </div>
-        {#if adminAvailable}
-          <details class="technical-disclosure settings-technical">
-            <summary>{presentation.privilegedAccessLabel}</summary>
-            <div class="privileged-card">
-              <div><strong>Current process</strong><span>{processStatus}</span></div>
-            </div>
-            <div class="privileged-card">
-              <div><strong>Privileged collection</strong><span>{adminStatus}</span></div>
-            </div>
-            <p class="setting-note">{adminNote}</p>
-          </details>
-        {/if}
-        <button class="diagnostics-action" type="button" onclick={onOpenDiagnostics}>
-          Open diagnostics
-        </button>
-      </section>
-
-      <section class="settings-section">
-        <div class="settings-section-heading">
-          <h3>Reset</h3>
-          <p>Clears the machine charts. Process history stays available.</p>
-        </div>
-        <div class="history-reset-actions">
-          <button class="danger-outline" type="button" onclick={requestReset}>
-            {resetConfirm ? "Confirm reset history" : "Reset chart history"}
-          </button>
-          {#if resetConfirm}
-            <button class="text-action" type="button" onclick={() => (resetConfirm = false)}>Cancel</button>
-          {/if}
-        </div>
-      </section>
+  <section class="settings-section settings-section-last">
+    <div class="settings-section-heading">
+      <h3 title="Clears machine chart history. Process history stays available.">Reset</h3>
     </div>
-  </div>
-</dialog>
+    <div class="history-reset-actions">
+      <button class="ui-btn-danger danger-outline" type="button" onclick={requestReset}>
+        {resetConfirm ? "Confirm reset history" : "Reset chart history"}
+      </button>
+      {#if resetConfirm}
+        <button class="ui-btn-ghost text-action" type="button" onclick={() => (resetConfirm = false)}>
+          Cancel
+        </button>
+      {/if}
+    </div>
+  </section>
+</DrawerShell>

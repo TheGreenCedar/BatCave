@@ -32,10 +32,14 @@
   export let staleKeys: Set<string> = new Set();
 
   $: cardRows = processRows.filter(
-    (row) =>
-      row.kind === "group" || !row.is_grouped || !!expandedGroups[row.group_key],
+    (row) => row.kind === "group" || !row.is_grouped || !!expandedGroups[row.group_key],
   );
-  $: labels = { cpu: "CPU / core", memory: platformPresentation({ platform }).memoryLabel, io: "I/O", network: "Network" };
+  $: labels = {
+    cpu: "CPU / core",
+    memory: platformPresentation({ platform }).memoryLabel,
+    io: "I/O",
+    network: "Network",
+  };
   const metrics = ["cpu", "memory", "io", "network"] as const;
 
   function processForRow(row: ProcessViewRow): ProcessSample | undefined {
@@ -65,7 +69,6 @@
       setInteraction("focus", false);
     }
   }
-
 </script>
 
 {#snippet metricValue(value: string, title: string)}
@@ -94,10 +97,17 @@
     {@const actionSelected = workloadSelectionMatchesRow(row, selectedWorkloadId)}
     {@const expanded = row.kind === "group" ? !!expandedGroups[row.detail.group_key] : false}
     {@const secondaryLabel = processRowSecondaryLabel(row)}
+    {@const cardSubtitle =
+      row.kind === "group"
+        ? null
+        : secondaryLabel && secondaryLabel !== `PID ${process?.pid}`
+          ? secondaryLabel
+          : null}
     {@const missing = staleKeys.has(processViewRowKey(row))}
     <article
       class="mobile-process-card"
-      class:selected={actionSelected || (row.kind === "group" && row.detail.group_key === selectedGroup)}
+      class:selected={actionSelected ||
+        (row.kind === "group" && row.detail.group_key === selectedGroup)}
       class:child-card={row.kind === "process" && row.is_grouped}
     >
       <button
@@ -119,11 +129,15 @@
               systemTool={resolvedIcon.systemTool ?? false}
             />
             <span>
-              <strong title={row.kind === "group" ? row.detail.label : process?.exe || process?.name}>{displayProcessName(row.kind === "group" ? row.detail.label : process?.name ?? "")}</strong>
-              {#if secondaryLabel}<small>{secondaryLabel}</small>{/if}
+              <strong title={row.kind === "group" ? row.detail.label : process?.exe || process?.name}>
+                {displayProcessName(row.kind === "group" ? row.detail.label : (process?.name ?? ""))}
+              </strong>
+              {#if cardSubtitle}<small>{cardSubtitle}</small>{/if}
             </span>
           </span>
-          <small>{missing ? "" : row.attention_label}</small>
+          {#if !missing && row.attention_label}
+            <small class="card-status-tag" title={row.attention_label}>{row.attention_label}</small>
+          {/if}
         </span>
         <span class="card-metrics" id={`workload-metrics-${encodeURIComponent(row.detail.workload_id)}`}>
           {#each metrics as metric}
@@ -147,12 +161,12 @@
           data-workload-group-key={row.detail.group_key}
           onclick={() => onToggleGroup(row.detail.group_key)}
         >
-          <CaretRight class={expanded ? "expanded" : ""} size={15} weight="bold" aria-hidden="true" />
-          {expanded ? "Collapse" : "Expand"} {processCountText(row.detail.process_count)}
+          <CaretRight class={expanded ? "expanded" : ""} size={14} weight="bold" aria-hidden="true" />
+          <span>{expanded ? "Collapse" : "Expand"} {processCountText(row.detail.process_count)}</span>
         </button>
       {/if}
     </article>
   {:else}
-    <div class="mobile-empty-state">No process matches this view.</div>
+    <div class="mobile-empty-state">No app or process matches this view.</div>
   {/each}
 </div>

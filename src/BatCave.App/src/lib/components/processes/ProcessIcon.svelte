@@ -36,32 +36,32 @@
   {:else if src}
     <img src={src} alt="" />
   {:else if kind === "apple"}
-    <AppleLogo size={22} weight="fill" />
+    <AppleLogo size={16} weight="fill" class="optical-brand" />
   {:else if kind === "browser"}
-    <Browser size={22} weight="regular" />
+    <Browser size={16} weight="regular" />
   {:else if kind === "code" || kind === "node"}
-    <Code size={22} weight="bold" />
+    <Code size={16} weight="regular" />
   {:else if kind === "container"}
-    <Cube size={22} weight="regular" />
+    <Cube size={16} weight="regular" />
   {:else if kind === "database"}
-    <Database size={22} weight="regular" />
+    <Database size={16} weight="regular" />
   {:else if kind === "chat"}
-    <ChatCircle size={22} weight="regular" />
+    <ChatCircle size={16} weight="regular" />
   {:else if kind === "media"}
-    <FilmStrip size={22} weight="regular" />
+    <FilmStrip size={16} weight="regular" />
   {:else if kind === "sync"}
-    <ArrowsClockwise size={22} weight="regular" />
+    <ArrowsClockwise size={16} weight="regular" />
   {:else if kind === "terminal"}
-    <TerminalWindow size={22} weight="regular" />
+    <TerminalWindow size={16} weight="regular" />
   {:else if kind === "gpu"}
-    <GraphicsCard size={22} weight="regular" />
+    <GraphicsCard size={16} weight="regular" />
   {:else if kind === "windows"}
-    <WindowsLogo size={22} weight="fill" />
+    <WindowsLogo size={16} weight="fill" class="optical-brand" />
   {:else if child}
-    <AppWindow size={21} weight="regular" />
+    <AppWindow size={14} weight="regular" />
   {:else if systemTool}
-    <TerminalWindow size={22} weight="regular" />
+    <TerminalWindow size={16} weight="regular" />
   {:else}
-    <DesktopTower size={22} weight="regular" />
+    <DesktopTower size={16} weight="regular" />
   {/if}
 </span>

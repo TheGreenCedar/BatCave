@@ -4,12 +4,12 @@
   import { check, type Update } from "@tauri-apps/plugin-updater";
   import CaretLeft from "phosphor-svelte/lib/CaretLeft";
   import CaretRight from "phosphor-svelte/lib/CaretRight";
-  import MagnifyingGlass from "phosphor-svelte/lib/MagnifyingGlass";
   import { onMount, tick } from "svelte";
   import fixtureProcessIcon from "../src-tauri/icons/64x64.png";
   import DetailPane from "./lib/components/context/DetailPane.svelte";
   import type { DetailMode, ResourceSummaryOption } from "./lib/components/metrics/types";
   import MachineHistory from "./lib/components/metrics/MachineHistory.svelte";
+  import SearchInput from "./lib/components/ui/SearchInput.svelte";
   import { trends, retainSamples, type AppView, type MachineInfo, type ProcessAtSample } from "./lib/monitor";
   import type { SystemHistoryPoint } from "./lib/types";
   import Overview from "./lib/components/overview/Overview.svelte";
@@ -314,8 +314,8 @@
     snapshot.source === "batcave_runtime" ||
     snapshot.source === "tauri_runtime" ||
     snapshot.source === "tauri_sysinfo"
-      ? "native telemetry"
-      : "fixture demo";
+      ? "Native telemetry"
+      : "Fixture demo";
   $: systemQuality = snapshot.system.quality ?? {};
   $: rankingNote = grouped ? rankingWindowNote : "CPU, I/O and network average available readings from the last five samples.";
   $: visibleProcessColumns = processColumns.map((column) => {
@@ -1411,7 +1411,7 @@
       "BatCave process snapshot",
       `Name: ${process.name}`,
       `PID: ${process.pid}`,
-      `Parent PID: ${process.parent_pid ?? "--"}`,
+      `Parent PID: ${process.parent_pid ?? "—"}`,
       `Status: ${process.status}`,
       `CPU (one-core-equivalent): ${displayProcessMetricValue(process.cpu_percent, process.quality?.cpu, formatPercent)}`,
       `${presentation.memoryLabel}: ${residentMemoryValue(process, snapshot.environment.platform)}`,
@@ -1562,29 +1562,54 @@
           <p class="explore-count" role="status">{exploreCountLabel}</p>
         </div>
         <div class="browse-controls">
-          <label><input type="checkbox" checked={grouped} onchange={() => {grouped = !grouped; changePage(0);}} /> Group processes</label>
+          <label class="group-toggle">
+            <input
+              type="checkbox"
+              checked={grouped}
+              onchange={() => {
+                grouped = !grouped;
+                changePage(0);
+              }}
+            />
+            <span>Group processes</span>
+          </label>
           {#if pages > 1}
-            <button aria-label="Previous page" disabled={page===0} onclick={() => changePage(page-1)}><CaretLeft aria-hidden="true" /></button>
-            <span>{page+1} / {pages}</span>
-            <button aria-label="Next page" disabled={page+1>=pages} onclick={() => changePage(page+1)}><CaretRight aria-hidden="true" /></button>
+            <div class="pager-controls">
+              <button
+                class="ui-btn-icon-sm"
+                type="button"
+                aria-label="Previous page"
+                disabled={page === 0}
+                onclick={() => changePage(page - 1)}
+              >
+                <CaretLeft size={14} weight="bold" aria-hidden="true" />
+              </button>
+              <span class="pager-status">{page + 1} / {pages}</span>
+              <button
+                class="ui-btn-icon-sm"
+                type="button"
+                aria-label="Next page"
+                disabled={page + 1 >= pages}
+                onclick={() => changePage(page + 1)}
+              >
+                <CaretRight size={14} weight="bold" aria-hidden="true" />
+              </button>
+            </div>
           {/if}
         </div>
       </header>
       <div class="explore-toolbar">
-        <label class="explore-search" for="process-search">
-          <MagnifyingGlass size={19} weight="regular" aria-hidden="true" />
-          <input
-            id="process-search"
-            value={searchText}
-            oninput={(event) => setSearchText(event.currentTarget.value)}
-            aria-label="Search apps and processes"
-            title="Search (/)"
-            placeholder="Name, path or PID"
-            autocomplete="off"
-            disabled={protocolMismatch !== null}
-          />
-          <kbd>/</kbd>
-        </label>
+        <SearchInput
+          id="process-search"
+          value={searchText}
+          onInput={setSearchText}
+          ariaLabel="Search apps and processes"
+          title="Search (/)"
+          placeholder="Name, path or PID"
+          shortcut="/"
+          disabled={protocolMismatch !== null}
+          extraClass="explore-search"
+        />
         <ProcessCommandBar
           {focusMode}
           sortKey={displaySort}

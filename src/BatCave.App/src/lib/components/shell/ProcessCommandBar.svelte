@@ -10,6 +10,7 @@
     type SortKey,
   } from "../../process";
   import type { SortDirection } from "../../types";
+  import SegmentedControl from "../ui/SegmentedControl.svelte";
   import SortSelect from "../ui/SortSelect.svelte";
 
   export let focusMode: FocusMode;
@@ -26,6 +27,12 @@
   // oxlint-disable-next-line no-unassigned-vars -- Svelte assigns this required component prop.
   export let onApplyRanking: () => void;
 
+  $: segmentedOptions = focusOptions.map((option) => ({
+    value: option.value,
+    label: option.label,
+    title: option.description,
+  }));
+
   function applyRanking(event: MouseEvent & { currentTarget: HTMLButtonElement }): void {
     const sortSelect = event.currentTarget
       .closest(".process-command-bar")
@@ -36,47 +43,9 @@
 </script>
 
 <section class="process-command-bar" aria-label="Workload controls">
-  <div class="segmented" role="group" aria-label="Workload view">
-    {#each focusOptions as option}
-      <button
-        class:active={focusMode === option.value}
-        type="button"
-        aria-pressed={focusMode === option.value}
-        title={option.description}
-        disabled={mutationsDisabled}
-        onclick={() => onFocus(option.value)}
-      >
-        {option.label}
-      </button>
-    {/each}
-  </div>
-
-  <div class="sort-control" role="group" aria-label="Workload sort">
-    <label>
-      <span>Sort by</span>
-      <SortSelect options={sortOptions} value={sortKey} disabled={mutationsDisabled} onChange={onSort} />
-    </label>
-    <button
-      class="sort-direction-toggle"
-      type="button"
-      aria-label={sortDirectionButtonLabel(sortDirection)}
-      title={sortDirectionButtonLabel(sortDirection)}
-      disabled={mutationsDisabled}
-      onclick={onToggleDirection}
-    >
-      {#if sortDirection === "asc"}
-        <ArrowUp size={16} weight="bold" aria-hidden="true" />
-        <span>Asc</span>
-      {:else}
-        <ArrowDown size={16} weight="bold" aria-hidden="true" />
-        <span>Desc</span>
-      {/if}
-    </button>
-  </div>
-
   <div class="ranking-slot">
     <button
-      class="ranking-update"
+      class="ui-btn-accent ranking-update"
       class:ranking-update-idle={!rankingUpdateAvailable}
       type="button"
       aria-label="New ranking available. Order is held while you browse — click to update."
@@ -86,8 +55,44 @@
       disabled={mutationsDisabled || !rankingUpdateAvailable}
       onclick={applyRanking}
     >
-      <ArrowClockwise size={16} weight="bold" aria-hidden="true" />
+      <ArrowClockwise size={14} weight="bold" aria-hidden="true" />
       <span>Update order</span>
+    </button>
+  </div>
+
+  <SegmentedControl
+    options={segmentedOptions}
+    value={focusMode}
+    ariaLabel="Workload view"
+    disabled={mutationsDisabled}
+    onChange={(value) => onFocus(value as FocusMode)}
+  />
+
+  <div class="sort-control" role="group" aria-label="Workload sort">
+    <label>
+      <span>Sort by</span>
+      <SortSelect
+        options={sortOptions}
+        value={sortKey}
+        disabled={mutationsDisabled}
+        onChange={onSort}
+      />
+    </label>
+    <button
+      class="ui-btn sort-direction-toggle"
+      type="button"
+      aria-label={sortDirectionButtonLabel(sortDirection)}
+      title={sortDirectionButtonLabel(sortDirection)}
+      disabled={mutationsDisabled}
+      onclick={onToggleDirection}
+    >
+      {#if sortDirection === "asc"}
+        <ArrowUp size={14} weight="bold" aria-hidden="true" />
+        <span>Asc</span>
+      {:else}
+        <ArrowDown size={14} weight="bold" aria-hidden="true" />
+        <span>Desc</span>
+      {/if}
     </button>
   </div>
 
