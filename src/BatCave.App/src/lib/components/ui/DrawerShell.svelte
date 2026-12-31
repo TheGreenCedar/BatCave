@@ -18,6 +18,7 @@
 
   let dialog: HTMLDialogElement | null = null;
   let opener: HTMLElement | null = null;
+  let shouldRestoreOpener = false;
 
   export function scrollTop(): void {
     dialog?.querySelector(".ui-drawer-scroll")?.scrollTo(0, 0);
@@ -33,6 +34,7 @@
     if (shouldOpen && !element.open) {
       if (manageOpener) {
         opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        shouldRestoreOpener = true;
       }
       element.showModal();
       focusDialogStart(element);
@@ -43,7 +45,8 @@
   }
 
   function restoreOpener(): void {
-    if (!manageOpener) return;
+    if (!manageOpener || !shouldRestoreOpener) return;
+    shouldRestoreOpener = false;
     const target = opener;
     opener = null;
     if (target && target.isConnected && !target.closest("dialog:not([open])")) {

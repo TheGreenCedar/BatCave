@@ -265,6 +265,7 @@ for (const drawer of ["Settings", "Diagnostics"] as const) {
     await page.keyboard.press("Escape");
 
     await expect(dialog).not.toBeVisible();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
     await expect(opener).toBeFocused();
   });
 }
