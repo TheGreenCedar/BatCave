@@ -68,7 +68,8 @@
   ) => displayAccountingMetricValue(value, memoryAccounting?.quality?.[key], formatter);
   $: commitLoadValue = accountingValue(
     "commit_used_bytes",
-    memoryAccounting?.commit_used_bytes === null || memoryAccounting?.commit_used_bytes === undefined
+    memoryAccounting?.commit_used_bytes === null ||
+      memoryAccounting?.commit_used_bytes === undefined
       ? null
       : commitPercent,
     formatPercent,
@@ -103,7 +104,9 @@
       </section>
     {:else if detailMode === "memory"}
       <div class="detail-summary compact-summary" aria-label="Memory summary">
-        <div><span>Used</span><strong>{memoryValue(system.memory_used_bytes, formatBytes)}</strong></div>
+        <div>
+          <span>Used</span><strong>{memoryValue(system.memory_used_bytes, formatBytes)}</strong>
+        </div>
         <div>
           <span>Available</span>
           <strong>{memoryValue(system.memory_available_bytes, optionalBytes)}</strong>
@@ -112,7 +115,13 @@
           <div><span>Commit load</span><strong>{commitLoadValue}</strong></div>
           <div>
             <span>Commit limit</span>
-            <strong>{accountingValue("commit_limit_bytes", memoryAccounting?.commit_limit_bytes, formatBytes)}</strong>
+            <strong>
+              {accountingValue(
+                "commit_limit_bytes",
+                memoryAccounting?.commit_limit_bytes,
+                formatBytes,
+              )}
+            </strong>
           </div>
         {/if}
       </div>
@@ -120,7 +129,13 @@
         <details class="ui-disclosure technical-disclosure">
           <summary>Swap load · {formatPercent(swapPercent)}</summary>
           <div class="swap-history">
-            <MiniChart {points} {pollIntervalMs} metric="swap" max={100} stroke={activeTheme.swapStroke} />
+            <MiniChart
+              {points}
+              {pollIntervalMs}
+              metric="swap"
+              max={100}
+              stroke={activeTheme.swapStroke}
+            />
           </div>
         </details>
       {:else if !hasCommit}
@@ -132,31 +147,73 @@
           <dl class="diagnostic-grid">
             <div>
               <dt>{presentation.memoryLabel}</dt>
-              <dd>{accountingValue("process_working_set_bytes", memoryAccounting.process_working_set_bytes, formatBytes)}</dd>
+              <dd>
+                {accountingValue(
+                  "process_working_set_bytes",
+                  memoryAccounting.process_working_set_bytes,
+                  formatBytes,
+                )}
+              </dd>
             </div>
             <div>
               <dt>{presentation.privateMemoryLabel}</dt>
-              <dd>{accountingValue("process_private_bytes", memoryAccounting.process_private_bytes, formatBytes)}</dd>
+              <dd>
+                {accountingValue(
+                  "process_private_bytes",
+                  memoryAccounting.process_private_bytes,
+                  formatBytes,
+                )}
+              </dd>
             </div>
             <div>
               <dt>Blocked rows</dt>
-              <dd>{accountingValue("denied_process_count", memoryAccounting.denied_process_count, String)}</dd>
+              <dd>
+                {accountingValue(
+                  "denied_process_count",
+                  memoryAccounting.denied_process_count,
+                  String,
+                )}
+              </dd>
             </div>
             <div>
               <dt>Commit used</dt>
-              <dd>{accountingValue("commit_used_bytes", memoryAccounting.commit_used_bytes, formatBytes)}</dd>
+              <dd>
+                {accountingValue(
+                  "commit_used_bytes",
+                  memoryAccounting.commit_used_bytes,
+                  formatBytes,
+                )}
+              </dd>
             </div>
             <div>
               <dt>Commit limit</dt>
-              <dd>{accountingValue("commit_limit_bytes", memoryAccounting.commit_limit_bytes, formatBytes)}</dd>
+              <dd>
+                {accountingValue(
+                  "commit_limit_bytes",
+                  memoryAccounting.commit_limit_bytes,
+                  formatBytes,
+                )}
+              </dd>
             </div>
             <div>
               <dt>Kernel paged</dt>
-              <dd>{accountingValue("kernel_paged_pool_bytes", memoryAccounting.kernel_paged_pool_bytes, formatBytes)}</dd>
+              <dd>
+                {accountingValue(
+                  "kernel_paged_pool_bytes",
+                  memoryAccounting.kernel_paged_pool_bytes,
+                  formatBytes,
+                )}
+              </dd>
             </div>
             <div>
               <dt>Kernel nonpaged</dt>
-              <dd>{accountingValue("kernel_nonpaged_pool_bytes", memoryAccounting.kernel_nonpaged_pool_bytes, formatBytes)}</dd>
+              <dd>
+                {accountingValue(
+                  "kernel_nonpaged_pool_bytes",
+                  memoryAccounting.kernel_nonpaged_pool_bytes,
+                  formatBytes,
+                )}
+              </dd>
             </div>
           </dl>
           {#if topKernelPoolTags.length > 0}
@@ -174,13 +231,29 @@
       {/if}
     {:else if detailMode === "disk"}
       <div class="detail-summary compact-summary" aria-label="Disk summary">
-        <div><span>Read total</span><strong>{diskValue(system.disk_read_total_bytes, formatBytes)}</strong></div>
-        <div><span>Write total</span><strong>{diskValue(system.disk_write_total_bytes, formatBytes)}</strong></div>
+        <div>
+          <span>Read total</span><strong>
+            {diskValue(system.disk_read_total_bytes, formatBytes)}
+          </strong>
+        </div>
+        <div>
+          <span>Write total</span><strong>
+            {diskValue(system.disk_write_total_bytes, formatBytes)}
+          </strong>
+        </div>
       </div>
     {:else}
       <div class="detail-summary compact-summary" aria-label="Network summary">
-        <div><span>Received</span><strong>{networkValue(system.network_received_total_bytes, formatBytes)}</strong></div>
-        <div><span>Sent</span><strong>{networkValue(system.network_transmitted_total_bytes, formatBytes)}</strong></div>
+        <div>
+          <span>Received</span><strong>
+            {networkValue(system.network_received_total_bytes, formatBytes)}
+          </strong>
+        </div>
+        <div>
+          <span>Sent</span><strong>
+            {networkValue(system.network_transmitted_total_bytes, formatBytes)}
+          </strong>
+        </div>
       </div>
     {/if}
   </section>

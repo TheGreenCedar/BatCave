@@ -101,16 +101,18 @@
               PID {process.pid}{inspectionCurrent && sequence === null
                 ? " · " + processStatusLabel(process.status)
                 : ""}
-              {#if process.access_state !== "full"} · {accessLabel(process.access_state)} access{/if}
+              {#if process.access_state !== "full"}· {accessLabel(process.access_state)} access{/if}
             {:else if group}
-              {processCountText(group.process_count)} · {displayGroupMetricValue(
+              {processCountText(group.process_count)} ·
+              {displayGroupMetricValue(
                 group.threads,
                 group.quality.threads,
                 group.coverage.threads,
                 String,
-              )} threads
+              )}
+              threads
             {/if}
-            {#if inspection?.status === "exited"} · {process ? "Exited" : "Inactive"}{/if}
+            {#if inspection?.status === "exited"}· {process ? "Exited" : "Inactive"}{/if}
           </small>
         </div>
       </div>
@@ -175,8 +177,9 @@
         <InspectionChart
           source={{ kind: "workload", points: inspection.history }}
           bind:sequence
-          historyTruncated={inspection.history_truncated &&
-            inspection.retained_points === inspection.history.length}
+          historyTruncated={
+            inspection.history_truncated && inspection.retained_points === inspection.history.length
+          }
           current={inspectionCurrent}
           {activeTheme}
         />

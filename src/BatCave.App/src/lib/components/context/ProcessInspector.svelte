@@ -21,7 +21,10 @@
     </small>
   {/if}
   <dl class="key-value-grid technical-grid">
-    <div><dt>Parent PID</dt><dd>{selectedProcess.parent_pid ?? "Unavailable"}</dd></div>
+    <div>
+      <dt>Parent PID</dt>
+      <dd>{selectedProcess.parent_pid ?? "Unavailable"}</dd>
+    </div>
     <div>
       <dt>Started</dt>
       <dd>
@@ -32,11 +35,23 @@
     </div>
     <div>
       <dt>Threads</dt>
-      <dd>{displayProcessMetricValue(selectedProcess.threads, selectedProcess.quality?.threads, String)}</dd>
+      <dd>
+        {displayProcessMetricValue(
+          selectedProcess.threads,
+          selectedProcess.quality?.threads,
+          String,
+        )}
+      </dd>
     </div>
     <div>
       <dt>{presentation.handlesLabel}</dt>
-      <dd>{displayProcessMetricValue(selectedProcess.handles, selectedProcess.quality?.handles, String)}</dd>
+      <dd>
+        {displayProcessMetricValue(
+          selectedProcess.handles,
+          selectedProcess.quality?.handles,
+          String,
+        )}
+      </dd>
     </div>
     <div>
       <dt>Read</dt>
@@ -44,7 +59,9 @@
     </div>
     <div>
       <dt>Write</dt>
-      <dd>{displayProcessMetricValue(processWriteRate, selectedProcess.quality?.io, formatRate)}</dd>
+      <dd>
+        {displayProcessMetricValue(processWriteRate, selectedProcess.quality?.io, formatRate)}
+      </dd>
     </div>
   </dl>
   <div class="technical-path">

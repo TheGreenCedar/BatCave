@@ -90,12 +90,7 @@
       <h3 title="Pause or refresh live collection.">Monitoring</h3>
     </div>
     <div class="sampling-actions">
-      <button
-        class="ui-btn"
-        type="button"
-        disabled={runtimeMutationsDisabled}
-        onclick={onPaused}
-      >
+      <button class="ui-btn" type="button" disabled={runtimeMutationsDisabled} onclick={onPaused}>
         {#if isPaused}
           <Play size={16} weight="fill" aria-hidden="true" />
         {:else}
@@ -126,7 +121,10 @@
           aria-pressed={themePreference.family === option.family}
           onclick={() => onThemeFamily(option.family)}
         >
-          <span class={`theme-family-swatch theme-family-${option.family}`} aria-hidden="true"></span>
+          <span
+            class={`theme-family-swatch theme-family-${option.family}`}
+            aria-hidden="true"
+          ></span>
           <span>{option.label}</span>
         </button>
       {/each}
@@ -188,9 +186,11 @@
       <button
         class="ui-btn"
         type="button"
-        disabled={updateStatus === "checking" ||
+        disabled={
+          updateStatus === "checking" ||
           updateStatus === "installing" ||
-          updateStatus === "restart_required"}
+          updateStatus === "restart_required"
+        }
         onclick={updateStatus === "available" ? onInstallUpdate : onCheckForUpdates}
       >
         {updateStatus === "checking"
@@ -242,7 +242,11 @@
         {resetConfirm ? "Confirm reset history" : "Reset chart history"}
       </button>
       {#if resetConfirm}
-        <button class="ui-btn-ghost text-action" type="button" onclick={() => (resetConfirm = false)}>
+        <button
+          class="ui-btn-ghost text-action"
+          type="button"
+          onclick={() => (resetConfirm = false)}
+        >
           Cancel
         </button>
       {/if}

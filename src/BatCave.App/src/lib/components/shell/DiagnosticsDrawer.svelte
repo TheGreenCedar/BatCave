@@ -126,7 +126,9 @@
   </section>
 
   {#if networkVerifiedAtSample !== null && !networkBlocked}
-    <p class="setting-note" role="status">BatCave verified live per-app network readings for this session.</p>
+    <p class="setting-note" role="status">
+      BatCave verified live per-app network readings for this session.
+    </p>
   {:else if networkSetupPending && !networkBlocked}
     <p class="setting-note" role="status">Checking for live per-app network readings…</p>
   {:else if networkSetupError && !networkBlocked}
@@ -144,18 +146,25 @@
           <article class="diagnostic-issue">
             <h4>{issue.title}</h4>
             <dl>
-              <div><dt>Impact</dt><dd>{issue.impact}</dd></div>
+              <div>
+                <dt>Impact</dt>
+                <dd>{issue.impact}</dd>
+              </div>
             </dl>
             <details class="ui-disclosure">
               <summary>Error details</summary>
               <small>{issue.key} · {formatTimestamp(issue.occurredAtMs)}</small>
               <code>{issue.raw}</code>
             </details>
-            {#if issue.key === LINUX_NETWORK_WARNING && onEnableFedoraNetwork && networkVerifiedAtSample === null}
+            {#if
+              issue.key === LINUX_NETWORK_WARNING &&
+              onEnableFedoraNetwork &&
+              networkVerifiedAtSample === null
+            }
               <p id="fedora-network-note">
-                Fedora will ask for administrator approval. The prompt may show Python 3.
-                Setup installs or updates bpftrace if needed. The package stays installed.
-                BatCave keeps your normal access. The privileged network helper stops when you quit.
+                Fedora will ask for administrator approval. The prompt may show Python 3. Setup
+                installs or updates bpftrace if needed. The package stays installed. BatCave keeps
+                your normal access. The privileged network helper stops when you quit.
               </p>
               <button
                 class="ui-btn diagnostics-action"
@@ -164,14 +173,18 @@
                 disabled={networkSetupPending || snapshot.settings.paused}
                 onclick={setupNetwork}
               >
-                {networkSetupPending ? "Enabling…" : networkSetupError ? "Retry network setup" : "Enable per-app network"}
+                {networkSetupPending
+                  ? "Enabling…"
+                  : networkSetupError
+                    ? "Retry network setup"
+                    : "Enable per-app network"}
               </button>
               <p
                 role="status"
                 id="fedora-network-status"
-                class:visually-hidden={!networkSetupPending &&
-                  !snapshot.settings.paused &&
-                  !networkSetupError}
+                class:visually-hidden={
+                  !networkSetupPending && !snapshot.settings.paused && !networkSetupError
+                }
               >
                 {networkSetupPending
                   ? "Approve or cancel in Fedora. BatCave will check for live readings."
@@ -207,28 +220,63 @@
     <details class="ui-disclosure technical-disclosure collector-details">
       <summary>Technical details</summary>
       <dl class="diagnostic-grid">
-        <div><dt>Source</dt><dd>{sourceLabel}</dd></div>
-        <div><dt>Platform</dt><dd>{presentation.platformName}</dd></div>
-        <div><dt>Package</dt><dd>{installKindLabel(snapshot.environment.install_kind)}</dd></div>
-        <div><dt>CPU quality</dt><dd>{metricQualityLabel(systemQuality.cpu, "Legacy")}</dd></div>
-        <div><dt>Kernel CPU quality</dt><dd>{metricQualityLabel(systemQuality.kernel_cpu, "Not reported")}</dd></div>
-        <div><dt>Logical CPU quality</dt><dd>{metricQualityLabel(systemQuality.logical_cpu, "Not reported")}</dd></div>
-        <div><dt>Memory quality</dt><dd>{metricQualityLabel(systemQuality.memory, "Legacy")}</dd></div>
-        <div><dt>Swap quality</dt><dd>{metricQualityLabel(systemQuality.swap, "Not reported")}</dd></div>
-        <div><dt>Disk quality</dt><dd>{metricQualityLabel(systemQuality.disk, "Legacy")}</dd></div>
-        <div><dt>Network quality</dt><dd>{metricQualityLabel(systemQuality.network, "Aggregate")}</dd></div>
+        <div>
+          <dt>Source</dt>
+          <dd>{sourceLabel}</dd>
+        </div>
+        <div>
+          <dt>Platform</dt>
+          <dd>{presentation.platformName}</dd>
+        </div>
+        <div>
+          <dt>Package</dt>
+          <dd>{installKindLabel(snapshot.environment.install_kind)}</dd>
+        </div>
+        <div>
+          <dt>CPU quality</dt>
+          <dd>{metricQualityLabel(systemQuality.cpu, "Legacy")}</dd>
+        </div>
+        <div>
+          <dt>Kernel CPU quality</dt>
+          <dd>{metricQualityLabel(systemQuality.kernel_cpu, "Not reported")}</dd>
+        </div>
+        <div>
+          <dt>Logical CPU quality</dt>
+          <dd>{metricQualityLabel(systemQuality.logical_cpu, "Not reported")}</dd>
+        </div>
+        <div>
+          <dt>Memory quality</dt>
+          <dd>{metricQualityLabel(systemQuality.memory, "Legacy")}</dd>
+        </div>
+        <div>
+          <dt>Swap quality</dt>
+          <dd>{metricQualityLabel(systemQuality.swap, "Not reported")}</dd>
+        </div>
+        <div>
+          <dt>Disk quality</dt>
+          <dd>{metricQualityLabel(systemQuality.disk, "Legacy")}</dd>
+        </div>
+        <div>
+          <dt>Network quality</dt>
+          <dd>{metricQualityLabel(systemQuality.network, "Aggregate")}</dd>
+        </div>
         <div
           role="group"
           aria-label={`Current process: ${processElevationLabel(snapshot.environment)}`}
         >
-          <dt>Current process</dt><dd>{processElevationLabel(snapshot.environment)}</dd>
+          <dt>Current process</dt>
+          <dd>{processElevationLabel(snapshot.environment)}</dd>
         </div>
-        <div><dt>Privileged collection</dt><dd>{adminStatus}</dd></div>
+        <div>
+          <dt>Privileged collection</dt>
+          <dd>{adminStatus}</dd>
+        </div>
         <div
           role="group"
           aria-label={`Privileged source: ${privilegedSourceLabel(snapshot.admin_mode.source)}`}
         >
-          <dt>Privileged source</dt><dd>{privilegedSourceLabel(snapshot.admin_mode.source)}</dd>
+          <dt>Privileged source</dt>
+          <dd>{privilegedSourceLabel(snapshot.admin_mode.source)}</dd>
         </div>
         <div>
           <dt>Last privileged sample</dt>
@@ -243,19 +291,22 @@
             role="group"
             aria-label={`Standard fallback: ${lifecycleDiagnostics.standardFallback}`}
           >
-            <dt>Standard fallback</dt><dd>{lifecycleDiagnostics.standardFallback}</dd>
+            <dt>Standard fallback</dt>
+            <dd>{lifecycleDiagnostics.standardFallback}</dd>
           </div>
           <div
             role="group"
             aria-label={`Protected sample: ${lifecycleDiagnostics.protectedSample}`}
           >
-            <dt>Protected sample</dt><dd>{lifecycleDiagnostics.protectedSample}</dd>
+            <dt>Protected sample</dt>
+            <dd>{lifecycleDiagnostics.protectedSample}</dd>
           </div>
           <div
             role="group"
             aria-label={`Fallback process ETW: ${lifecycleDiagnostics.fallbackProcessEtw}`}
           >
-            <dt>Fallback process ETW</dt><dd>{lifecycleDiagnostics.fallbackProcessEtw}</dd>
+            <dt>Fallback process ETW</dt>
+            <dd>{lifecycleDiagnostics.fallbackProcessEtw}</dd>
           </div>
         {/if}
         {#if collectorService}
@@ -263,13 +314,15 @@
             role="group"
             aria-label={`Collector service: ${collectorServiceStateLabel(collectorService)}`}
           >
-            <dt>Collector service</dt><dd>{collectorServiceStateLabel(collectorService)}</dd>
+            <dt>Collector service</dt>
+            <dd>{collectorServiceStateLabel(collectorService)}</dd>
           </div>
           <div
             role="group"
             aria-label={`Service version: ${collectorService.service_version ?? "Not reported"}`}
           >
-            <dt>Service version</dt><dd>{collectorService.service_version ?? "Not reported"}</dd>
+            <dt>Service version</dt>
+            <dd>{collectorService.service_version ?? "Not reported"}</dd>
           </div>
           <div
             role="group"
@@ -296,7 +349,8 @@
             role="group"
             aria-label={`Service instance: ${collectorService.instance_id ?? "Not connected"}`}
           >
-            <dt>Service instance</dt><dd>{collectorService.instance_id ?? "Not connected"}</dd>
+            <dt>Service instance</dt>
+            <dd>{collectorService.instance_id ?? "Not connected"}</dd>
           </div>
           <div>
             <dt>Last service connection</dt>
@@ -306,15 +360,19 @@
                 : "None this session"}
             </dd>
           </div>
-          <div
-            role="group"
-            aria-label={`Service detail: ${collectorService.detail ?? "None"}`}
-          >
-            <dt>Service detail</dt><dd>{collectorService.detail ?? "None"}</dd>
+          <div role="group" aria-label={`Service detail: ${collectorService.detail ?? "None"}`}>
+            <dt>Service detail</dt>
+            <dd>{collectorService.detail ?? "None"}</dd>
           </div>
         {/if}
-        <div><dt>Runtime CPU · one core</dt><dd>{snapshot.health.app_cpu_percent.toFixed(1)}%</dd></div>
-        <div><dt>Runtime memory</dt><dd>{formatBytes(snapshot.health.app_rss_bytes)}</dd></div>
+        <div>
+          <dt>Runtime CPU · one core</dt>
+          <dd>{snapshot.health.app_cpu_percent.toFixed(1)}%</dd>
+        </div>
+        <div>
+          <dt>Runtime memory</dt>
+          <dd>{formatBytes(snapshot.health.app_rss_bytes)}</dd>
+        </div>
         <div>
           <dt>Collector p95</dt>
           <dd>
@@ -323,7 +381,10 @@
               : `${snapshot.health.collection_p95_ms.toFixed(1)} ms`}
           </dd>
         </div>
-        <div><dt>Local persistence</dt><dd>{snapshot.persistence?.state ?? "Not reported"}</dd></div>
+        <div>
+          <dt>Local persistence</dt>
+          <dd>{snapshot.persistence?.state ?? "Not reported"}</dd>
+        </div>
         <div>
           <dt>Current-user permissions</dt>
           <dd>
@@ -331,7 +392,10 @@
               ?.permission_state ?? "Not reported"}
           </dd>
         </div>
-        <div><dt>Suppressed diagnostics</dt><dd>{suppressedDiagnosticsLabel(snapshot.persistence)}</dd></div>
+        <div>
+          <dt>Suppressed diagnostics</dt>
+          <dd>{suppressedDiagnosticsLabel(snapshot.persistence)}</dd>
+        </div>
       </dl>
       <div class="local-data-detail">
         <span>

@@ -16,10 +16,7 @@
     type ProcessIconKind,
     type SortKey,
   } from "../../process";
-  import {
-    resolvedProcessIcon,
-    type ResolvedProcessIconCatalog,
-  } from "../../processIcons";
+  import { resolvedProcessIcon, type ResolvedProcessIconCatalog } from "../../processIcons";
   import type { ProcessViewRow, SortDirection } from "../../types";
   import SortIndicator from "../ui/SortIndicator.svelte";
   import ProcessIcon from "./ProcessIcon.svelte";
@@ -177,9 +174,7 @@
         {/if}
       {:else}
         <tr>
-          <td class="empty-state" colspan={columns.length}>
-            No app or process matches this view.
-          </td>
+          <td class="empty-state" colspan={columns.length}>No app or process matches this view.</td>
         </tr>
       {/each}
     </tbody>

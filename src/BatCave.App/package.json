@@ -2,15 +2,12 @@
   "name": "batcave-monitor",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": "26.x"
-  },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json && npm run typecheck:node",
-    "typecheck:node": "tsc6 --project tsconfig.node.json --noEmit",
+    "typecheck:node": "tsc --project tsconfig.node.json --noEmit",
     "lint": "oxlint src scripts vite.config.ts playwright.config.ts --deny-warnings",
     "format:check": "oxfmt --check src scripts vite.config.ts playwright.config.ts",
     "smoke:bridge": "node scripts/bridge-smoke.ts",
@@ -48,16 +45,20 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.66.0",
-    "@sveltejs/vite-plugin-svelte": "7.3.3",
-    "@tauri-apps/cli": "2.13.0",
+    "@playwright/test": "1.66.1",
+    "@sveltejs/ts-content-mapper": "0.2.2",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@tauri-apps/cli": "2.13.1",
     "@types/node": "26.6.12",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
+    "oxfmt": "0.85.0",
+    "oxlint": "1.100.0",
     "postcss": "8.5.35",
-    "svelte": "5.60.2",
-    "svelte-check": "4.8.0",
-    "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vite": "8.4.2"
+    "svelte": "5.64.0",
+    "svelte-check": "4.8.2",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  },
+  "engines": {
+    "node": "26.x"
   }
 }

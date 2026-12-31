@@ -6,17 +6,6 @@
       "owner": "BatCave maintainers",
       "reviewed_at": "2026-12-12",
       "review_expires_at": "2027-03-12",
-      "id": "RUSTSEC-2026-0543",
-      "kind": "unmaintained",
-      "package": "chrono",
-      "version": "0.4.46",
-      "runtime_reachability": "Optional serde_with dependency recorded in Cargo.lock. Absent from the resolved all-target, all-feature build tree.",
-      "upstream_blocker": "serde_with declares chrono as an optional dependency. BatCave does not enable that feature."
-    },
-    {
-      "owner": "BatCave maintainers",
-      "reviewed_at": "2026-12-12",
-      "review_expires_at": "2027-03-12",
       "id": "RUSTSEC-2026-0371",
       "kind": "unmaintained",
       "package": "zbus_names",
@@ -31,7 +20,7 @@
       "id": "RUSTSEC-2026-0370",
       "kind": "unmaintained",
       "package": "zvariant",
-      "version": "5.15.1",
+      "version": "5.15.2",
       "runtime_reachability": "Linux desktop through tauri-plugin-single-instance and zbus.",
       "upstream_blocker": "The current single-instance plugin requires zbus 5, which still depends on this family."
     },

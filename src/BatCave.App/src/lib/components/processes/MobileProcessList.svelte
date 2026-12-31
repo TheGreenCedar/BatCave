@@ -106,8 +106,9 @@
     {@const missing = staleKeys.has(processViewRowKey(row))}
     <article
       class="mobile-process-card"
-      class:selected={actionSelected ||
-        (row.kind === "group" && row.detail.group_key === selectedGroup)}
+      class:selected={
+        actionSelected || (row.kind === "group" && row.detail.group_key === selectedGroup)
+      }
       class:child-card={row.kind === "process" && row.is_grouped}
     >
       <button
@@ -129,8 +130,12 @@
               systemTool={resolvedIcon.systemTool ?? false}
             />
             <span>
-              <strong title={row.kind === "group" ? row.detail.label : process?.exe || process?.name}>
-                {displayProcessName(row.kind === "group" ? row.detail.label : (process?.name ?? ""))}
+              <strong
+                title={row.kind === "group" ? row.detail.label : process?.exe || process?.name}
+              >
+                {displayProcessName(
+                  row.kind === "group" ? row.detail.label : (process?.name ?? ""),
+                )}
               </strong>
               {#if cardSubtitle}<small>{cardSubtitle}</small>{/if}
             </span>
@@ -139,7 +144,10 @@
             <small class="card-status-tag" title={row.attention_label}>{row.attention_label}</small>
           {/if}
         </span>
-        <span class="card-metrics" id={`workload-metrics-${encodeURIComponent(row.detail.workload_id)}`}>
+        <span
+          class="card-metrics"
+          id={`workload-metrics-${encodeURIComponent(row.detail.workload_id)}`}
+        >
           {#each metrics as metric}
             {@const cell = workloadReading(row, metric, missing)}
             <span>
@@ -149,8 +157,18 @@
           {/each}
         </span>
         <span class="card-foot">
-          <span>{row.kind === "group" ? processCountText(row.detail.process_count) : `PID ${process?.pid}`}</span>
-          <span>{missing ? "" : row.kind === "group" ? "Aggregate" : processStatusLabel(process?.status ?? "")}</span>
+          <span>
+            {row.kind === "group"
+              ? processCountText(row.detail.process_count)
+              : `PID ${process?.pid}`}
+          </span>
+          <span>
+            {missing
+              ? ""
+              : row.kind === "group"
+                ? "Aggregate"
+                : processStatusLabel(process?.status ?? "")}
+          </span>
         </span>
       </button>
       {#if row.kind === "group"}
@@ -161,8 +179,15 @@
           data-workload-group-key={row.detail.group_key}
           onclick={() => onToggleGroup(row.detail.group_key)}
         >
-          <CaretRight class={expanded ? "expanded" : ""} size={14} weight="bold" aria-hidden="true" />
-          <span>{expanded ? "Collapse" : "Expand"} {processCountText(row.detail.process_count)}</span>
+          <CaretRight
+            class={expanded ? "expanded" : ""}
+            size={14}
+            weight="bold"
+            aria-hidden="true"
+          />
+          <span>
+            {expanded ? "Collapse" : "Expand"} {processCountText(row.detail.process_count)}
+          </span>
         </button>
       {/if}
     </article>
