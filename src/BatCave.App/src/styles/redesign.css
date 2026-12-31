@@ -1016,6 +1016,12 @@ dialog.ui-drawer::backdrop {
   line-height: var(--leading-body);
 }
 
+.overview-status-copy.danger:not(.visually-hidden) {
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+  background: var(--danger-soft);
+}
+
 .overview-attention {
   display: grid;
   gap: var(--space-1);
@@ -2406,6 +2412,12 @@ dialog.ui-drawer::backdrop {
     text-align: left;
   }
 
+  .mobile-card-select:focus-visible,
+  .mobile-group-expand:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
   .card-title-row,
   .card-foot {
     min-width: 0;
@@ -2553,6 +2565,12 @@ dialog.ui-drawer::backdrop {
   }
 }
 
+@media (max-width: 719px) {
+  .ranking-slot:has(.ranking-update-idle) {
+    display: none;
+  }
+}
+
 @media (max-width: 639px) {
   dialog.ui-drawer,
   dialog.ui-drawer.ui-drawer-sm {
@@ -2592,10 +2610,6 @@ dialog.ui-drawer::backdrop {
     width: 100%;
     min-width: 0;
     margin-left: 0;
-  }
-
-  .ranking-slot:has(.ranking-update-idle) {
-    display: none;
   }
 
   .ranking-update {

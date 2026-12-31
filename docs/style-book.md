@@ -9,11 +9,11 @@ One job, one component. One property, one short scale. Every rule below is locke
 - **Shared page rail:** Every top-level view (`AppHeader` inner track, `Overview`, `History`, `Explore`, and top-level banners like `.protocol-mismatch`) shares one container max-width (`--container-max: 1500px`) and one horizontal gutter (`--page-gutter: 24px` at `>= 900px`, `16px` below `900px`). Switching views never shifts the left or right grid edge.
 - **Breakpoints:**
   - Wide desktop: `>= 1280px` (tested at `1440px`, `1920px`)
-  - Narrow desktop: `900px – 1279px` (tested at `1100px`)
-  - Tablet / Compact: `640px – 899px` (tested at `820px`; Explore swaps table for cards below `900px`)
+  - Narrow desktop: `900px – 1279px` (tested at `1100px`; Explore toolbar stacks search above controls at `<= 1180px`)
+  - Tablet / Compact: `640px – 899px` (tested at `820px`; Explore swaps table for cards below `900px`, header wraps to 2 rows at `<= 760px`, idle `.ranking-slot` collapses below `720px`)
   - Phone: `< 640px` (tested at `390px`, plus `360px` WCAG 200% floor)
 - **Header:** 1 row at `> 760px` (`56px` height); 2 rows at `<= 760px` (brand + status/settings on row 1, primary nav on row 2, preserving 200% zoom headroom at the `720px` minimum window width). Primary nav buttons reserve semibold width via `data-label` so switching tabs causes `0px` horizontal jitter.
-- **Tight panel sizing & zero order-hold shift:** Panels, drawers, and empty states never occupy empty height beyond their content. Scrollable containers (`.overview-view`, `.ui-drawer-scroll`, `.mobile-process-list`, `MachineHistory` `main`) set `position: relative` so `.visually-hidden` descendants never inflate document height. Explore reserves `.ranking-slot` (`min-width: 136px`) inside `.process-command-bar` so `"Update order"` appearing under a hovered pointer causes `0px` layout shift.
+- **Tight panel sizing & zero order-hold shift:** Panels, drawers, and empty states never occupy empty height beyond their content. Scrollable containers (`.overview-view`, `.ui-drawer-scroll`, `.mobile-process-list`, `MachineHistory` `main`) set `position: relative` so `.visually-hidden` descendants never inflate document height. At `>= 720px`, Explore reserves `.ranking-slot` (`min-width: 136px`) inside `.process-command-bar` so `"Update order"` appearing under a hovered pointer causes `0px` layout shift; below `720px` (touch/phone layouts) the idle slot collapses so no empty row wastes vertical space.
 - **Zero horizontal overflow:** `documentElement.scrollWidth <= window.innerWidth` at every supported width (`390, 820, 1100, 1440, 1920`), including long titles, empty lists, and lists of 100+ items.
 
 ---
@@ -52,7 +52,7 @@ Strict `4px` base rhythm. Never introduce off-scale integer gaps (`2px, 3px, 5px
 
 ## 4. Color, Surfaces, Shades & Opacity
 
-Every theme family (`cave`, `aurora`, `ember`, `canopy`) in both `light` and `dark` exposes one semantic ladder with WCAG AA contrast (`>= 4.5:1` for `--text-subtle` on every surface, `>= 3:1` for `--accent` on every surface).
+Every theme family (`cave`, `aurora`, `ember`, `canopy`) in both `light` and `dark` exposes one semantic ladder with WCAG AA contrast (`>= 4.5:1` for `--text-muted`, `--text-subtle`, and `--accent` on every surface and composited tint).
 
 - **Surfaces (4 steps):** `--surface-0` (canvas), `--surface-1` (panels, cards, drawers, sticky table headers), `--surface-2` (hover fills, active nav tab, secondary buttons), `--surface-3` (recessed wells: inputs, selects, segmented tracks, code blocks).
 - **Borders (2 steps):** `--border-soft` (hairline dividers, card/panel outlines), `--border` (interactive control outlines). No undefined border tokens.
@@ -90,7 +90,7 @@ Every theme family (`cave`, `aurora`, `ember`, `canopy`) in both `light` and `da
 
 - **Hover & touch parity:** Every enabled clickable control (`button`, `select`, `summary`, checkbox label, search wrapper, table/list row) responds visually to `:hover` via shared tokens. Nothing essential is hover-only: sortable column affordances stay visible at rest (`--text-subtle`) and charts support tap/click + keyboard stepping.
 - **Single-line controls:** Only plain prose wraps. Buttons, tabs, labels, chips, table headers, `<kbd>`, and status tags never wrap (`white-space: nowrap; overflow: hidden; text-overflow: ellipsis;` or horizontal scroll/fade when space runs out).
-- **Focus visibility:** One crisp focus ring (`2px solid var(--accent)`, `outline-offset: 2px`) on keyboard `:focus-visible`. Controls inside `overflow: hidden` table cells use an inset ring (`outline-offset: -2px`) so outlines never clip. Compound inputs (`.ui-search`) show a single outer `:focus-within` ring — never a double ring on the inner `<input>`.
+- **Focus visibility:** One crisp focus ring (`2px solid var(--accent)`, `outline-offset: 2px`) on keyboard `:focus-visible`. Controls inside `overflow: hidden` containers (desktop table cells and `< 900px` mobile process cards) use an inset ring (`outline-offset: -2px`) so outlines never clip on any edge. Compound inputs (`.ui-search`) show a single outer `:focus-within` ring — never a double ring on the inner `<input>`.
 - **No surface tutorial text or redundant card subtitles:** Remove explanatory filler paragraphs from surfaces (`Settings`, `Overview` degraded notices); move brief explanations to hover `title` tooltips or screen-reader `aria-describedby`. Retain only truthful live state, actionable warnings, and error details. Compact cards avoid repeating group counts or PIDs already shown in the card footer.
 - **Truthful live state:** Status labels reflect reality right now — paused monitoring never claims `"Waiting for a sample…"` or hides `"Monitoring paused"` behind `"Layout fixture"`; active sampling never shows stale/stopped cues.
 - **Unified formats (times, numbers, sizes):**

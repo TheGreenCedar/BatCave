@@ -325,6 +325,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Long collector notices must scroll by keyboard.) -->
   <div
     class="overview-status-copy"
+    class:danger={status.attention.tone === "danger"}
     class:visually-hidden={!showStatus}
     role="region"
     aria-labelledby="overview-heading"
@@ -333,7 +334,7 @@
     {#if status.attention.tone !== "healthy"}
       <div class="overview-attention">
         <strong>{status.attention.title}</strong>
-        {#if status.attention.detail !== status.summary}<p>{status.attention.detail}</p>{/if}
+        {#if status.attention.detail}<p>{status.attention.detail}</p>{/if}
       </div>
       <p id="overview-summary" class="visually-hidden">{status.summary}</p>
     {:else if showStatus}

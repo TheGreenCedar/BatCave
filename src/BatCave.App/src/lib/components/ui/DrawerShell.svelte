@@ -44,8 +44,14 @@
 
   function restoreOpener(): void {
     if (!manageOpener) return;
-    opener?.focus();
+    const target = opener;
     opener = null;
+    if (target && target.isConnected && !target.closest("dialog:not([open])")) {
+      target.focus();
+      return;
+    }
+    const fallback = document.querySelector<HTMLElement>(".settings-action, main[tabindex='-1']");
+    fallback?.focus();
   }
 
   function requestClose(): void {

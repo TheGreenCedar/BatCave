@@ -27,7 +27,9 @@ import {
 } from "../src/lib/environmentPresentation.ts";
 import {
   displayAccountingMetricValue,
+  formatHistoryDuration,
   formatOptionalRate,
+  formatTimestamp,
   qualityGuidance,
   qualityGuidanceEntries,
 } from "../src/lib/format.ts";
@@ -734,6 +736,17 @@ test("typed groups keep Other I/O separate and unavailable", () => {
   assert.deepEqual(group.detail.coverage.other_io, { available: 0, total: 2 });
   assert.equal(formatOptionalRate(group.detail.other_io_bps), "Unavailable");
   assert.equal(formatOptionalRate(processOtherIoRate(process({ other_io_bps: 0 }), {})), "0 B/s");
+});
+
+test("formatHistoryDuration and formatTimestamp follow unified style-book formats", () => {
+  assert.equal(formatHistoryDuration(30, 1000), "30 s");
+  assert.equal(formatHistoryDuration(72, 1000), "1 min 12 s");
+  assert.equal(formatHistoryDuration(180, 1000), "3 min");
+  assert.equal(formatHistoryDuration(360, 500), "3 min");
+  assert.equal(formatTimestamp(Number.NaN), "—");
+  const formatted = formatTimestamp(Date.UTC(2026, 0, 5, 14, 9, 3));
+  assert.match(formatted, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u);
+  assert.doesNotMatch(formatted, /AM|PM/i);
 });
 
 test("all theme text and focus colors meet contrast floors", () => {

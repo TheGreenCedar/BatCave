@@ -743,11 +743,29 @@ test("truthful live state, compact empty panels, optical icon balance, and Canop
   await page.goto("/?a11y=overview");
   await page.locator(".settings-action").click();
   const settings = page.getByRole("dialog", { name: "Settings" });
-  // Canopy swatch must not use rogue red border
+  // Canopy swatch must not use rogue red border and switches accurately in light mode
   const canopyBorder = await settings
     .locator(".theme-family-canopy")
     .evaluate((el) => getComputedStyle(el).borderTopColor);
   expect(canopyBorder).not.toBe("rgb(181, 45, 53)");
+  await settings.locator(".theme-mode-options button", { hasText: "Light" }).click();
+  await expect(page.locator(".app-shell")).toHaveAttribute("data-mode", "light");
+  const canopyLightBg = await settings
+    .locator(".theme-family-canopy")
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(canopyLightBg).toBe("rgb(30, 95, 58)");
+  await settings.locator(".theme-mode-options button", { hasText: "System" }).click();
+
+  // Stale Overview status banner shows visible explanation copy and uses danger styling
+  await page.goto("/?a11y=stale");
+  const staleBanner = page.locator(".overview-status-copy");
+  await expect(staleBanner).toBeVisible();
+  await expect(staleBanner).toHaveClass(/\bdanger\b/);
+  await expect(staleBanner.locator(".overview-attention p")).toContainText(
+    "Measurements are stale",
+  );
+  await page.goto("/?a11y=overview");
+  await page.locator(".settings-action").click();
 
   await settings.getByRole("button", { name: "Pause monitoring" }).click();
   await settings.getByRole("button", { name: "Reset chart history" }).click();
@@ -816,51 +834,67 @@ test("keyboard focus rings never clip or double, ungrouped table omits gutter, a
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // 1. Focus-visible clipping & double-ring check on Explore table and search
+  // 1. Focus-visible clipping (all 4 edges) & double-ring check on desktop table (1440px) AND mobile cards (390px)
+  const checkFocusSweep = async (width: number, height: number, steps: number) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?a11y=overview");
+    await page.locator('[data-view="explore"]').click();
+    await expect(page.locator(".explore-view")).toBeVisible();
+    const faults: string[] = [];
+    for (let i = 0; i < steps; i += 1) {
+      await page.keyboard.press("Tab");
+      const check = await page.evaluate((vw) => {
+        const el = document.activeElement;
+        if (!el || el === document.body) return null;
+        const st = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        const ow = Number.parseFloat(st.outlineWidth) || 0;
+        const oo = Number.parseFloat(st.outlineOffset) || 0;
+        if (
+          el.closest(".ui-search") &&
+          el.tagName.toLowerCase() === "input" &&
+          ow > 0 &&
+          st.outlineStyle !== "none"
+        ) {
+          return `[${vw}] double focus ring on search input`;
+        }
+        const pad = ow + Math.max(0, oo);
+        if (pad > 0 && st.outlineStyle !== "none") {
+          let p = el.parentElement;
+          while (p && p !== document.documentElement) {
+            const ps = getComputedStyle(p);
+            if (ps.overflowX === "hidden" || ps.overflowY === "hidden") {
+              const pr = p.getBoundingClientRect();
+              if (
+                r.top >= pr.top - 1 &&
+                r.bottom <= pr.bottom + 1 &&
+                r.left >= pr.left - 1 &&
+                r.right <= pr.right + 1 &&
+                (r.top - pad < pr.top - 1 ||
+                  r.bottom + pad > pr.bottom + 1 ||
+                  r.left - pad < pr.left - 1 ||
+                  r.right + pad > pr.right + 1)
+              ) {
+                return `[${vw}] ${el.tagName.toLowerCase()}.${el.className} focus ring clipped by ${p.tagName.toLowerCase()}.${p.className}`;
+              }
+            }
+            p = p.parentElement;
+          }
+        }
+        return null;
+      }, width);
+      if (check) faults.push(check);
+    }
+    return faults;
+  };
+  const focusFaults = [
+    ...(await checkFocusSweep(1440, 900, 24)),
+    ...(await checkFocusSweep(390, 844, 24)),
+  ];
+  expect(focusFaults, focusFaults.join("\n")).toEqual([]);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?a11y=overview");
   await page.locator('[data-view="explore"]').click();
-  await expect(page.locator(".attention-table")).toBeVisible();
-  const focusFaults: string[] = [];
-  for (let i = 0; i < 24; i += 1) {
-    await page.keyboard.press("Tab");
-    const check = await page.evaluate(() => {
-      const el = document.activeElement;
-      if (!el || el === document.body) return null;
-      const st = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      const ow = Number.parseFloat(st.outlineWidth) || 0;
-      const oo = Number.parseFloat(st.outlineOffset) || 0;
-      if (
-        el.closest(".ui-search") &&
-        el.tagName.toLowerCase() === "input" &&
-        ow > 0 &&
-        st.outlineStyle !== "none"
-      ) {
-        return `double focus ring on search input`;
-      }
-      const pad = ow + Math.max(0, oo);
-      if (pad > 0 && st.outlineStyle !== "none") {
-        let p = el.parentElement;
-        while (p && p !== document.documentElement) {
-          const ps = getComputedStyle(p);
-          if (ps.overflowX === "hidden" || ps.overflowY === "hidden") {
-            const pr = p.getBoundingClientRect();
-            if (
-              r.top >= pr.top - 1 &&
-              r.bottom <= pr.bottom + 1 &&
-              (r.top - pad < pr.top - 1 || r.bottom + pad > pr.bottom + 1)
-            ) {
-              return `${el.tagName.toLowerCase()}.${el.className} focus ring clipped by ${p.tagName.toLowerCase()}`;
-            }
-          }
-          p = p.parentElement;
-        }
-      }
-      return null;
-    });
-    if (check) focusFaults.push(check);
-  }
-  expect(focusFaults, focusFaults.join("\n")).toEqual([]);
 
   // 2. Ungrouped Explore table omits empty hierarchy gutter
   await page.locator(".group-toggle input").uncheck();
@@ -1052,6 +1086,11 @@ test("keyboard focus rings never clip or double, ungrouped table omits gutter, a
   await checkMinTarget("390-diagnostics");
   await page.goto("/");
   await page.waitForTimeout(1200);
+  await page.locator('[data-view="history"]').click();
+  await page.locator(".history-track").first().click();
+  await expect(page.locator(".sample-processes")).toBeVisible();
+  await checkMinTarget("390-history-pinned");
+  await page.locator('[data-view="overview"]').click();
   await page.locator(".overview-workload-list > button").first().click();
   await expect(page.getByRole("dialog", { name: "Resource detail" })).toBeVisible();
   const slider = page.locator('.plot input[type="range"]').first();
