@@ -8,7 +8,7 @@
 </script>
 
 <select
-  class="sort-select"
+  class="ui-select sort-select"
   aria-label="Process sort"
   title={options.find((option) => option.value === value)?.description ?? "Sort workloads"}
   {disabled}

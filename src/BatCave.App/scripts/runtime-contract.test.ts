@@ -737,30 +737,64 @@ test("typed groups keep Other I/O separate and unavailable", () => {
 });
 
 test("all theme text and focus colors meet contrast floors", () => {
-  const base = cssVariables(themeCss.match(/\.app-shell,\s*:root\s*\{([^}]*)\}/s)?.[1] ?? "");
+  const baseBlock = themeCss.match(/\.app-shell,\s*:root\s*\{([^}]*)\}/s)?.[1] ?? "";
+  const base = cssVariables(baseBlock);
+  const baseRgba = cssRgbaVariables(baseBlock);
   const families = ["cave", "aurora", "ember", "canopy"] as const;
   const modes = ["light", "dark"] as const;
   let checked = 0;
 
   for (const mode of modes) {
-    const modeVariables = cssVariables(
+    const modeBlock =
       themeCss.match(
         new RegExp(`\\.app-shell\\[data-mode="${mode}"\\]\\s*\\{([^}]*)\\}`, "s"),
-      )?.[1] ?? "",
-    );
+      )?.[1] ?? "";
+    const modeVariables = cssVariables(modeBlock);
+    const modeRgba = cssRgbaVariables(modeBlock);
     for (const family of families) {
-      const familyVariables = cssVariables(
+      const familyBlock =
         themeCss.match(
           new RegExp(
             `\\.app-shell\\[data-theme="${family}"\\]\\[data-mode="${mode}"\\]\\s*\\{([^}]*)\\}`,
             "s",
           ),
-        )?.[1] ?? "",
-      );
+        )?.[1] ?? "";
+      const familyVariables = cssVariables(familyBlock);
+      const familyRgba = cssRgbaVariables(familyBlock);
       const variables = { ...base, ...modeVariables, ...familyVariables };
+      const rgbaVars = { ...baseRgba, ...modeRgba, ...familyRgba };
       for (const surface of ["surface-0", "surface-1", "surface-2", "surface-3"]) {
+        assert.ok(contrast(variables["text-muted"], variables[surface]) >= 4.5);
         assert.ok(contrast(variables["text-subtle"], variables[surface]) >= 4.5);
-        assert.ok(contrast(variables.accent, variables[surface]) >= 3);
+        assert.ok(
+          contrast(variables["text-muted"], variables[surface]) >=
+            contrast(variables["text-subtle"], variables[surface]),
+        );
+        assert.ok(contrast(variables.accent, variables[surface]) >= 4.5);
+      }
+      // Verify composited row-selected, accent-muted, and accent-soft tints meet WCAG AA >= 4.5
+      for (const [tintName, baseSurface] of [
+        ["row-selected", "surface-1"],
+        ["row-selected", "surface-2"],
+        ["accent-muted", "surface-0"],
+        ["accent-muted", "surface-1"],
+        ["accent-soft", "surface-1"],
+      ] as const) {
+        const tint = rgbaVars[tintName];
+        assert.ok(tint, `${family}-${mode} missing --${tintName}`);
+        const blended = blendRgbaHex(tint, variables[baseSurface]);
+        assert.ok(
+          contrast(variables["text-muted"], blended) >= 4.5,
+          `${family}-${mode} text-muted on ${tintName}/${baseSurface}`,
+        );
+        assert.ok(
+          contrast(variables["text-subtle"], blended) >= 4.5,
+          `${family}-${mode} text-subtle on ${tintName}/${baseSurface}`,
+        );
+        assert.ok(
+          contrast(variables.accent, blended) >= 4.5,
+          `${family}-${mode} accent on ${tintName}/${baseSurface}`,
+        );
       }
       checked += 1;
     }
@@ -773,6 +807,36 @@ function cssVariables(block: string): Record<string, string> {
   return Object.fromEntries(
     [...block.matchAll(/--([\w-]+):\s*(#[\da-f]{6})/gi)].map((match) => [match[1], match[2]]),
   );
+}
+
+function cssRgbaVariables(block: string): Record<string, [number, number, number, number]> {
+  return Object.fromEntries(
+    [
+      ...block.matchAll(
+        /--([\w-]+):\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/gi,
+      ),
+    ].map((match) => [
+      match[1],
+      [
+        Number.parseInt(match[2], 10),
+        Number.parseInt(match[3], 10),
+        Number.parseInt(match[4], 10),
+        Number.parseFloat(match[5]),
+      ],
+    ]),
+  );
+}
+
+function blendRgbaHex(overlay: [number, number, number, number], baseHex: string): string {
+  const [or, og, ob, a] = overlay;
+  const br = Number.parseInt(baseHex.slice(1, 3), 16);
+  const bg = Number.parseInt(baseHex.slice(3, 5), 16);
+  const bb = Number.parseInt(baseHex.slice(5, 7), 16);
+  const ch = (o: number, b: number) =>
+    Math.round(o * a + b * (1 - a))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${ch(or, br)}${ch(og, bg)}${ch(ob, bb)}`;
 }
 
 function contrast(left: string, right: string): number {

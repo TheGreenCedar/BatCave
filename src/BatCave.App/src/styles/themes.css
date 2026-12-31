@@ -8,14 +8,17 @@
   --border-soft: #29313a;
   --text: #f4f7fb;
   --text-soft: #c8d1de;
-  --text-muted: #a9b2c0;
-  --text-subtle: #8f9aaa;
+  --text-muted: #b0b9c7;
+  --text-subtle: #9ba6b6;
   --accent: #72f1b8;
   --accent-text: #101316;
-  --accent-soft: rgba(114, 241, 184, 0.1);
-  --accent-muted: rgba(114, 241, 184, 0.07);
-  --accent-border: rgba(114, 241, 184, 0.58);
-  --accent-ring: rgba(114, 241, 184, 0.38);
+  --accent-soft: rgba(114, 241, 184, 0.12);
+  --accent-muted: rgba(114, 241, 184, 0.08);
+  --accent-border: rgba(114, 241, 184, 0.52);
+  --accent-ring: rgba(114, 241, 184, 0.36);
+  --row-hover: rgba(255, 255, 255, 0.035);
+  --row-selected: rgba(114, 241, 184, 0.08);
+  --scrim-backdrop: rgba(0, 0, 0, 0.52);
   --warning: #ffd166;
   --warning-text: #ffe7a8;
   --warning-soft: rgba(255, 209, 102, 0.08);
@@ -27,8 +30,8 @@
   --readout-bg: rgba(16, 19, 22, 0.78);
   --readout-text: #f4f7fb;
   --readout-border: rgba(255, 255, 255, 0.14);
-  --shadow-color: rgba(0, 0, 0, 0.18);
-  --grid-line: rgba(255, 255, 255, 0.035);
+  --shadow-color: rgba(0, 0, 0, 0.32);
+  --grid-line: rgba(255, 255, 255, 0.04);
   --chart-cpu: #4a9cff;
   --chart-memory: #b26cff;
   --chart-network-down: #a78bfa;
@@ -45,8 +48,10 @@
   --border-soft: #29313a;
   --text: #f4f7fb;
   --text-soft: #c8d1de;
-  --text-muted: #a9b2c0;
-  --text-subtle: #8f9aaa;
+  --text-muted: #b0b9c7;
+  --text-subtle: #9ba6b6;
+  --row-hover: rgba(255, 255, 255, 0.035);
+  --scrim-backdrop: rgba(0, 0, 0, 0.52);
   --warning: #ffd166;
   --warning-text: #ffe7a8;
   --warning-soft: rgba(255, 209, 102, 0.08);
@@ -58,8 +63,10 @@
   --readout-bg: rgba(16, 19, 22, 0.78);
   --readout-text: #f4f7fb;
   --readout-border: rgba(255, 255, 255, 0.14);
-  --shadow-color: rgba(0, 0, 0, 0.18);
-  --grid-line: rgba(255, 255, 255, 0.035);
+  --shadow-color: rgba(0, 0, 0, 0.32);
+  --grid-line: rgba(255, 255, 255, 0.04);
+  --chart-disk-read: #75caff;
+  --chart-disk-write: #ffad56;
 }
 
 .app-shell[data-mode="light"] {
@@ -72,8 +79,10 @@
   --border-soft: #e7e2db;
   --text: #14212b;
   --text-soft: #344552;
-  --text-muted: #697681;
-  --text-subtle: #5a6874;
+  --text-muted: #4b5c69;
+  --text-subtle: #566673;
+  --row-hover: rgba(20, 33, 43, 0.035);
+  --scrim-backdrop: rgba(17, 20, 23, 0.36);
   --warning: #a65306;
   --warning-text: #74400a;
   --warning-soft: rgba(166, 83, 6, 0.08);
@@ -85,17 +94,20 @@
   --readout-bg: rgba(255, 255, 255, 0.9);
   --readout-text: #14212b;
   --readout-border: rgba(20, 33, 43, 0.12);
-  --shadow-color: rgba(34, 43, 52, 0.1);
+  --shadow-color: rgba(20, 33, 43, 0.14);
   --grid-line: rgba(20, 33, 43, 0.055);
+  --chart-disk-read: #1d5fbd;
+  --chart-disk-write: #bd5006;
 }
 
 .app-shell[data-theme="cave"][data-mode="dark"] {
   --accent: #72f1b8;
   --accent-text: #101316;
-  --accent-soft: rgba(114, 241, 184, 0.1);
-  --accent-muted: rgba(114, 241, 184, 0.07);
-  --accent-border: rgba(114, 241, 184, 0.58);
-  --accent-ring: rgba(114, 241, 184, 0.38);
+  --accent-soft: rgba(114, 241, 184, 0.12);
+  --accent-muted: rgba(114, 241, 184, 0.08);
+  --accent-border: rgba(114, 241, 184, 0.52);
+  --accent-ring: rgba(114, 241, 184, 0.36);
+  --row-selected: rgba(114, 241, 184, 0.08);
   --chart-cpu: #4a9cff;
   --chart-memory: #b26cff;
   --chart-network-down: #a78bfa;
@@ -103,16 +115,17 @@
 }
 
 .app-shell[data-theme="cave"][data-mode="light"] {
-  --accent: #087f6b;
+  --accent: #066c5b;
   --accent-text: #ffffff;
-  --accent-soft: rgba(8, 127, 107, 0.09);
-  --accent-muted: rgba(8, 127, 107, 0.055);
-  --accent-border: rgba(8, 127, 107, 0.38);
-  --accent-ring: rgba(8, 127, 107, 0.5);
+  --accent-soft: rgba(6, 108, 91, 0.1);
+  --accent-muted: rgba(6, 108, 91, 0.06);
+  --accent-border: rgba(6, 108, 91, 0.38);
+  --accent-ring: rgba(6, 108, 91, 0.44);
+  --row-selected: rgba(6, 108, 91, 0.07);
   --chart-cpu: #18a48d;
   --chart-memory: #8b6ee8;
   --chart-network-down: #347fe2;
-  --chart-network-up: #087f6b;
+  --chart-network-up: #066c5b;
 }
 
 .app-shell[data-theme="aurora"][data-mode="dark"] {
@@ -124,14 +137,15 @@
   --border-soft: #1c3b4d;
   --text: #f3fbff;
   --text-soft: #c6d9e5;
-  --text-muted: #9fb3c2;
-  --text-subtle: #859aac;
+  --text-muted: #b0c4d3;
+  --text-subtle: #9bb0c0;
   --accent: #5eead4;
   --accent-text: #071316;
-  --accent-soft: rgba(94, 234, 212, 0.11);
-  --accent-muted: rgba(94, 234, 212, 0.07);
-  --accent-border: rgba(94, 234, 212, 0.54);
+  --accent-soft: rgba(94, 234, 212, 0.12);
+  --accent-muted: rgba(94, 234, 212, 0.08);
+  --accent-border: rgba(94, 234, 212, 0.52);
   --accent-ring: rgba(94, 234, 212, 0.34);
+  --row-selected: rgba(94, 234, 212, 0.08);
   --chart-cpu: #5eead4;
   --chart-memory: #93c5fd;
   --chart-network-down: #67e8f9;
@@ -147,15 +161,16 @@
   --border-soft: #dce9ec;
   --text: #102731;
   --text-soft: #31505d;
-  --text-muted: #607987;
-  --text-subtle: #506d7a;
-  --accent: #0f766e;
+  --text-muted: #41606e;
+  --text-subtle: #4c6977;
+  --accent: #0b6a63;
   --accent-text: #ffffff;
-  --accent-soft: rgba(15, 118, 110, 0.09);
-  --accent-muted: rgba(15, 118, 110, 0.055);
-  --accent-border: rgba(15, 118, 110, 0.35);
-  --accent-ring: rgba(15, 118, 110, 0.48);
-  --chart-cpu: #0f766e;
+  --accent-soft: rgba(11, 106, 99, 0.1);
+  --accent-muted: rgba(11, 106, 99, 0.06);
+  --accent-border: rgba(11, 106, 99, 0.36);
+  --accent-ring: rgba(11, 106, 99, 0.44);
+  --row-selected: rgba(11, 106, 99, 0.07);
+  --chart-cpu: #0b6a63;
   --chart-memory: #2563eb;
   --chart-network-down: #0891b2;
   --chart-network-up: #4d7c0f;
@@ -170,14 +185,15 @@
   --border-soft: #332724;
   --text: #fff8f0;
   --text-soft: #ead9cc;
-  --text-muted: #c5ada0;
-  --text-subtle: #aa9083;
+  --text-muted: #cbb4a7;
+  --text-subtle: #b69c8f;
   --accent: #fbbf24;
   --accent-text: #171113;
   --accent-soft: rgba(251, 191, 36, 0.12);
   --accent-muted: rgba(251, 191, 36, 0.08);
   --accent-border: rgba(251, 191, 36, 0.5);
-  --accent-ring: rgba(251, 191, 36, 0.3);
+  --accent-ring: rgba(251, 191, 36, 0.32);
+  --row-selected: rgba(251, 191, 36, 0.08);
   --chart-cpu: #fbbf24;
   --chart-memory: #fb7185;
   --chart-network-down: #fca5a5;
@@ -193,14 +209,15 @@
   --border-soft: #efe0d4;
   --text: #2d1b14;
   --text-soft: #5d4034;
-  --text-muted: #80675b;
-  --text-subtle: #72584d;
-  --accent: #b8430a;
+  --text-muted: #664b3f;
+  --text-subtle: #6e5449;
+  --accent: #a63a08;
   --accent-text: #ffffff;
-  --accent-soft: rgba(184, 67, 10, 0.09);
-  --accent-muted: rgba(184, 67, 10, 0.055);
-  --accent-border: rgba(184, 67, 10, 0.34);
-  --accent-ring: rgba(184, 67, 10, 0.47);
+  --accent-soft: rgba(166, 58, 8, 0.1);
+  --accent-muted: rgba(166, 58, 8, 0.06);
+  --accent-border: rgba(166, 58, 8, 0.34);
+  --accent-ring: rgba(166, 58, 8, 0.44);
+  --row-selected: rgba(166, 58, 8, 0.07);
   --chart-cpu: #c2410c;
   --chart-memory: #be123c;
   --chart-network-down: #b91c1c;
@@ -216,14 +233,15 @@
   --border-soft: #2a3a32;
   --text: #fffaf3;
   --text-soft: #ddd7cc;
-  --text-muted: #b7b0a5;
-  --text-subtle: #9e978d;
+  --text-muted: #c2bbb0;
+  --text-subtle: #afa89e;
   --accent: #83d39c;
   --accent-text: #0d1711;
-  --accent-soft: rgba(131, 211, 156, 0.11);
-  --accent-muted: rgba(131, 211, 156, 0.07);
+  --accent-soft: rgba(131, 211, 156, 0.12);
+  --accent-muted: rgba(131, 211, 156, 0.08);
   --accent-border: rgba(131, 211, 156, 0.5);
   --accent-ring: rgba(131, 211, 156, 0.34);
+  --row-selected: rgba(131, 211, 156, 0.08);
   --chart-cpu: #86efac;
   --chart-memory: #f3e8d1;
   --chart-network-down: #5eead4;
@@ -239,25 +257,17 @@
   --border-soft: #e8e0d5;
   --text: #17231c;
   --text-soft: #3b5145;
-  --text-muted: #68796f;
-  --text-subtle: #596c61;
-  --accent: #246c43;
+  --text-muted: #44594d;
+  --text-subtle: #4e6257;
+  --accent: #1e5f3a;
   --accent-text: #ffffff;
-  --accent-soft: rgba(36, 108, 67, 0.09);
-  --accent-muted: rgba(36, 108, 67, 0.055);
-  --accent-border: rgba(36, 108, 67, 0.34);
-  --accent-ring: rgba(36, 108, 67, 0.48);
+  --accent-soft: rgba(30, 95, 58, 0.1);
+  --accent-muted: rgba(30, 95, 58, 0.06);
+  --accent-border: rgba(30, 95, 58, 0.34);
+  --accent-ring: rgba(30, 95, 58, 0.44);
+  --row-selected: rgba(30, 95, 58, 0.07);
   --chart-cpu: #287a4a;
   --chart-memory: #9a6d5d;
   --chart-network-down: #0f766e;
   --chart-network-up: #50751a;
-}
-
-.app-shell[data-mode="light"] {
-  --chart-disk-read: #1d5fbd;
-  --chart-disk-write: #bd5006;
-}
-.app-shell[data-mode="dark"] {
-  --chart-disk-read: #75caff;
-  --chart-disk-write: #ffad56;
 }

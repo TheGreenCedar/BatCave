@@ -21,13 +21,14 @@
   import { formatBytes } from "../../format";
   import MiniChart from "../../MiniChart.svelte";
   import { machineReading, type MachineInfo } from "../../monitor";
-  export let visibleSamples: SystemHistoryPoint[];
-  export let pollIntervalMs: number;
   import { metricPresentation } from "../../telemetryPresentation";
   import type { ProcessViewRow, RuntimeSnapshot } from "../../types";
   import type { DetailMode, ResourceSummaryOption } from "../metrics/types";
   import ProcessIcon from "../processes/ProcessIcon.svelte";
+  import SortIndicator from "../ui/SortIndicator.svelte";
 
+  export let visibleSamples: SystemHistoryPoint[];
+  export let pollIntervalMs: number;
   export let machine: MachineInfo | null = null;
   export let snapshot: RuntimeSnapshot;
   export let status: OverviewStatus = {
@@ -61,17 +62,19 @@
   $: columns = [status.primaryResource, ...metrics.filter((metric) => metric !== status.primaryResource)];
 
   $: sampled = snapshot.sampled_at_ms !== null;
-  $: showStatus = status.attention.tone !== "healthy" ||
+  $: showStatus =
+    status.attention.tone !== "healthy" ||
     !metricPresentation(snapshot.system.quality?.[status.primaryResource], "live", sampled).canDisplay;
-  $: memoryAvailable = snapshot.system.memory_total_bytes > 0 &&
+  $: memoryAvailable =
+    snapshot.system.memory_total_bytes > 0 &&
     metricPresentation(snapshot.system.quality?.memory, "live", sampled).canDisplay;
 
   function uptime(bootSeconds: number | null | undefined, sampledMs: number | null): string {
     if (!bootSeconds || sampledMs === null || sampledMs < bootSeconds * 1000) return "—";
     const minutes = Math.floor((sampledMs / 1000 - bootSeconds) / 60);
     const hours = Math.floor(minutes / 60);
-    if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
-    return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+    if (hours >= 24) return `${Math.floor(hours / 24)} d ${hours % 24} h`;
+    return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
   }
 
   const ranking = new OverviewRanking();
@@ -103,8 +106,10 @@
   }
 
   function resourceQualityVisible(resource: ResourceSummaryOption): boolean {
-    return resource.value !== resource.shortStatusLabel &&
-      !["Measured", "Aggregate", "Native", "Current"].includes(resource.shortStatusLabel);
+    return (
+      resource.value !== resource.shortStatusLabel &&
+      !["Measured", "Aggregate", "Native", "Current"].includes(resource.shortStatusLabel)
+    );
   }
 
   function rowIcon(row: ProcessViewRow): ResolvedProcessIcon {
@@ -128,7 +133,9 @@
       return (row.root_pid ? `PID ${row.root_pid} · ` : "") + processCountText(row.detail.process_count);
     }
     const label = row.detail.process.name;
-    const repeated = displayRows.some(other => other !== row && rowLabel(other) === displayProcessName(label));
+    const repeated = displayRows.some(
+      (other) => other !== row && rowLabel(other) === displayProcessName(label),
+    );
     return repeated ? "PID " + row.detail.process.pid : processRowSecondaryLabel(row);
   }
 </script>
@@ -137,7 +144,10 @@
   <h2 class="visually-hidden" id="overview-heading">{status.headline}</h2>
   <section class="overview-resources" aria-label="System resources">
     {#each resources as resource (resource.mode)}
-      {@const maximum = Math.max(resource.max, ...visibleSamples.map(point => machineReading(point,resource.mode) ?? 0))}
+      {@const maximum = Math.max(
+        resource.max,
+        ...visibleSamples.map((point) => machineReading(point, resource.mode) ?? 0),
+      )}
       {@const Icon = resourcesByMode[resource.mode].icon}
       {@const active = status.primaryResource === resource.mode}
       <button
@@ -151,8 +161,11 @@
         onclick={() => onSelectResource(resource.mode)}
       >
         <span class="resource-card-label">
-          <span class="resource-icon" style:color={resource.stroke}><Icon size={18} aria-hidden="true" /></span>
-          <span class="visually-hidden">Select </span>{resource.label}
+          <span class={`resource-icon resource-icon-${resource.mode}`} style:color={resource.stroke}>
+            <Icon size={16} aria-hidden="true" />
+          </span>
+          <span class="visually-hidden">Select </span>
+          <span>{resource.label}</span>
         </span>
         <span class="resource-card-value">
           <strong class:unavailable={resource.value === resource.shortStatusLabel}>{resource.value}</strong>
@@ -163,13 +176,23 @@
           {/if}
         </span>
         <span class="resource-card-chart">
-          <MiniChart points={visibleSamples} {pollIntervalMs} metric={resource.mode} max={maximum} stroke={resource.stroke} />
+          <MiniChart
+            points={visibleSamples}
+            {pollIntervalMs}
+            metric={resource.mode}
+            max={maximum}
+            stroke={resource.stroke}
+          />
         </span>
         <span class="resource-card-copy">
           {#each resource.supportingMetrics as metric (metric.label)}
             <span class="resource-card-reading">
               <span>{metric.label}</span>
-              <span class="resource-card-reading-value">{metric.value === resource.shortStatusLabel && resource.value === metric.value ? "—" : metric.value}</span>
+              <span class="resource-card-reading-value">
+                {metric.value === resource.shortStatusLabel && resource.value === metric.value
+                  ? "—"
+                  : metric.value}
+              </span>
             </span>
           {/each}
         </span>
@@ -185,25 +208,40 @@
           {#if orderUpdateAvailable}
             <span>Order paused</span>
             <button type="button" onclick={applyOrderUpdate}>Update</button>
-
           {/if}
         </div>
-        <button type="button" onclick={onOpenExplore}>View all in Explore</button>
+        <button type="button" onclick={onOpenExplore}>
+          <span>View all in Explore</span>
+          <ArrowRight size={14} aria-hidden="true" />
+        </button>
       </header>
 
       <div class="overview-columns" aria-hidden="true">
         <span>Name</span>
         {#each columns as metric, index (metric)}
-          <span data-column={index} title={metric === "cpu" ? "100% = one core. Average of the last five readings." : metric === "memory" ? "Resident memory" : "Average of the last five readings."}>
-            {#if index === 0}↓ {/if}{resourcesByMode[metric].label}
+          <span
+            class="overview-col-label"
+            data-column={index}
+            title={metric === "cpu"
+              ? "100% = one core. Average of the last five readings."
+              : metric === "memory"
+                ? "Resident memory"
+                : "Average of the last five readings."}
+          >
+            {#if index === 0}<SortIndicator active={true} direction="desc" />{/if}
+            <span>{resourcesByMode[metric].label}</span>
           </span>
         {/each}
       </div>
-      <div class="overview-workload-list" role="group" aria-label="Leading workloads"
+      <div
+        class="overview-workload-list"
+        role="group"
+        aria-label="Leading workloads"
         onpointerenter={() => setInteraction("pointer", true)}
         onpointerleave={() => setInteraction("pointer", false)}
         onfocusin={() => setInteraction("focus", true)}
-        onfocusout={handleFocusOut}>
+        onfocusout={handleFocusOut}
+      >
         {#each displayRows as row (processViewRowKey(row))}
           {@const resolvedIcon = rowIcon(row)}
           {@const missing = staleKeys.has(processViewRowKey(row))}
@@ -220,20 +258,37 @@
             />
             <span class="overview-workload-name">
               <span class="visually-hidden">Open </span>
-              <strong title={row.kind === "process" ? row.detail.process.exe || row.detail.process.name : row.detail.label}>{rowLabel(row)}</strong>
+              <strong title={row.kind === "process" ? row.detail.process.exe || row.detail.process.name : row.detail.label}>
+                {rowLabel(row)}
+              </strong>
               <span class="visually-hidden"> in Explore</span>
-              {#if missing}<small>No longer ranked</small>{:else if secondaryLabel(row)}<small>{secondaryLabel(row)}</small>{/if}
+              {#if missing}
+                <small>No longer ranked</small>
+              {:else if secondaryLabel(row)}
+                <small>{secondaryLabel(row)}</small>
+              {/if}
             </span>
             {#each columns as metric, index (metric)}
               {@const value = missing ? "—" : overviewMetricValue(row, metric)}
-              <span class="workload-metric" data-column={index} title={value === "Unavailable" ? value : undefined}>
+              <span
+                class="workload-metric"
+                data-column={index}
+                title={value === "Unavailable" ? value : undefined}
+              >
                 <small class="visually-hidden">{resourcesByMode[metric].label}</small>
-                {#if value === "Unavailable"}<span aria-hidden="true">—</span><span class="visually-hidden">{value}</span>{:else}{value}{/if}
+                {#if value === "Unavailable"}
+                  <span aria-hidden="true">—</span>
+                  <span class="visually-hidden">{value}</span>
+                {:else}
+                  {value}
+                {/if}
               </span>
             {/each}
           </button>
         {:else}
-          <p class="overview-empty">{status.primaryResource === "disk" ? "No process I/O readings." : leadingValue || "No readings."}</p>
+          <p class="overview-empty">
+            {status.primaryResource === "disk" ? "No process I/O readings." : leadingValue || "No readings."}
+          </p>
         {/each}
       </div>
       <footer>
@@ -241,7 +296,7 @@
           <span class="overview-summary-note">{leadingValue}</span>
         {/if}
         <button type="button" onclick={onInspectResource}>
-          System details
+          <span>System details</span>
           <ArrowRight size={14} aria-hidden="true" />
         </button>
       </footer>
@@ -258,21 +313,34 @@
         <div><dt>Uptime</dt><dd>{uptime(machine?.boot_time_s, snapshot.sampled_at_ms)}</dd></div>
         <div><dt>Processes</dt><dd>{sampled ? snapshot.total_process_count.toLocaleString() : "—"}</dd></div>
       </dl>
-      <footer><button type="button" onclick={onOpenDiagnostics} aria-label="View diagnostics">Diagnostics <ArrowRight size={14} aria-hidden="true" /></button></footer>
+      <footer>
+        <button type="button" onclick={onOpenDiagnostics} aria-label="View diagnostics">
+          <span>Diagnostics</span>
+          <ArrowRight size={14} aria-hidden="true" />
+        </button>
+      </footer>
     </section>
   </div>
 
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Long collector notices must scroll by keyboard.) -->
-  <div class="overview-status-copy" class:visually-hidden={!showStatus}
-    role="region" aria-labelledby="overview-heading" tabindex={showStatus ? 0 : undefined}>
+  <div
+    class="overview-status-copy"
+    class:visually-hidden={!showStatus}
+    role="region"
+    aria-labelledby="overview-heading"
+    tabindex={showStatus ? 0 : undefined}
+  >
     {#if status.attention.tone !== "healthy"}
       <div class="overview-attention">
         <strong>{status.attention.title}</strong>
         {#if status.attention.detail !== status.summary}<p>{status.attention.detail}</p>{/if}
       </div>
+      <p id="overview-summary" class="visually-hidden">{status.summary}</p>
     {:else if showStatus}
       <strong>{status.headline}</strong>
+      <p id="overview-summary">{status.summary}</p>
+    {:else}
+      <p id="overview-summary">{status.summary}</p>
     {/if}
-    <p id="overview-summary">{status.summary}</p>
   </div>
 </main>

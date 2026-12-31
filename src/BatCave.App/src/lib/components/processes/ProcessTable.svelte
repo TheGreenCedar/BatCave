@@ -1,10 +1,7 @@
 <script lang="ts">
   import { displayProcessName } from "../../cockpit";
   import { ProcessInteraction } from "../../process";
-  import ArrowDown from "phosphor-svelte/lib/ArrowDown";
-  import ArrowsDownUp from "phosphor-svelte/lib/ArrowsDownUp";
   import ArrowElbowDownRight from "phosphor-svelte/lib/ArrowElbowDownRight";
-  import ArrowUp from "phosphor-svelte/lib/ArrowUp";
   import CaretRight from "phosphor-svelte/lib/CaretRight";
   import {
     sortAriaValue,
@@ -24,6 +21,7 @@
     type ResolvedProcessIconCatalog,
   } from "../../processIcons";
   import type { ProcessViewRow, SortDirection } from "../../types";
+  import SortIndicator from "../ui/SortIndicator.svelte";
   import ProcessIcon from "./ProcessIcon.svelte";
 
   export let processRows: ProcessViewRow[] = [];
@@ -41,6 +39,7 @@
   export let staleKeys: Set<string> = new Set();
 
   const interaction = new ProcessInteraction();
+  $: hasHierarchy = processRows.some((row) => row.kind === "group" || row.is_grouped);
 
   function setInteraction(source: "pointer" | "focus", active: boolean): void {
     onInteractionChange(interaction.set(source, active));
@@ -56,6 +55,7 @@
 
 <div
   class="table-wrap attention-table-wrap"
+  class:is-empty={processRows.length === 0}
   role="region"
   aria-label="Ranked apps and processes"
   onpointerenter={() => setInteraction("pointer", true)}
@@ -87,19 +87,7 @@
               onclick={() => onToggleSort(column.key)}
             >
               <span>{column.label}</span>
-              {#if sortKey === column.key}
-                <small class="sort-direction-icon" aria-hidden="true">
-                  {#if sortDirection === "asc"}
-                    <ArrowUp size={13} weight="bold" />
-                  {:else}
-                    <ArrowDown size={13} weight="bold" />
-                  {/if}
-                </small>
-              {:else}
-                <small class="sort-direction-icon sort-idle" aria-hidden="true">
-                  <ArrowsDownUp size={13} weight="regular" />
-                </small>
-              {/if}
+              <SortIndicator active={sortKey === column.key} direction={sortDirection} />
             </button>
           </th>
         {/each}
@@ -127,7 +115,7 @@
             {#each columns as column}
               {#if column.key === "name"}
                 <td>
-                  <div class="process-row-cell">
+                  <div class="process-row-cell" class:flat={!hasHierarchy}>
                     {#if group}
                       <button
                         class="group-expand"
@@ -139,9 +127,9 @@
                         aria-label={`${expanded ? "Collapse" : "Expand"} ${name} group, ${processCountText(group.process_count)}`}
                         onclick={() => onToggleGroup(group.group_key)}
                       >
-                        <CaretRight size={16} weight="bold" aria-hidden="true" />
+                        <CaretRight size={14} weight="bold" aria-hidden="true" />
                       </button>
-                    {:else}
+                    {:else if hasHierarchy}
                       <span class:child class="hierarchy-gutter" aria-hidden="true">
                         {#if child}<ArrowElbowDownRight size={14} weight="bold" />{/if}
                       </span>
@@ -158,6 +146,7 @@
                     >
                       <ProcessIcon
                         kind={(row.icon_kind as ProcessIconKind) || "process"}
+                        {child}
                         src={icon.src}
                         matched={icon.origin === "name_match"}
                         systemTool={icon.systemTool ?? false}
@@ -172,7 +161,13 @@
               {:else}
                 {@const cell = workloadReading(row, column.key, missing)}
                 {#if cell.label === "Unavailable"}
-                  <td class="metric-unavailable" title={cell.title || "Unavailable"} aria-label={cell.title ? `Unavailable. ${cell.title}` : "Unavailable"}>—</td>
+                  <td
+                    class="metric-unavailable"
+                    title={cell.title || "Unavailable"}
+                    aria-label={cell.title ? `Unavailable. ${cell.title}` : "Unavailable"}
+                  >
+                    —
+                  </td>
                 {:else}
                   <td class:ghost-cell={missing} title={cell.title}>{cell.label}</td>
                 {/if}
@@ -181,7 +176,11 @@
           </tr>
         {/if}
       {:else}
-        <tr><td class="empty-state" colspan={columns.length}>No app or process matches this view.</td></tr>
+        <tr>
+          <td class="empty-state" colspan={columns.length}>
+            No app or process matches this view.
+          </td>
+        </tr>
       {/each}
     </tbody>
   </table>

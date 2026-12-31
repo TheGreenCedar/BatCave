@@ -9,7 +9,11 @@ const server = accessibilityServerSettings(
 
 export default defineConfig({
   testDir: "./scripts",
-  testMatch: ["accessibility.spec.ts", "accessibility-reduced-motion.spec.ts"],
+  testMatch: [
+    "accessibility.spec.ts",
+    "accessibility-reduced-motion.spec.ts",
+    "style-book.spec.ts",
+  ],
   fullyParallel: false,
   forbidOnly: true,
   retries: 0,

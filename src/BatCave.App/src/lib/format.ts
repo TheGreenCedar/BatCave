@@ -39,7 +39,21 @@ export function formatPercent(value: number): string {
 }
 
 export function formatInterval(value: number): string {
-  return value < 1000 ? `${value} ms` : `${value / 1000}s`;
+  return value < 1000 ? `${value} ms` : `${value / 1000} s`;
+}
+
+export function formatHistoryDuration(count: number, intervalMs: number): string {
+  const seconds = (count * intervalMs) / 1000;
+  return seconds < 60
+    ? `${seconds} s`
+    : `${Math.floor(seconds / 60)} min${seconds % 60 ? ` ${seconds % 60} s` : ""}`;
+}
+
+export function formatTimestamp(valueMs: number): string {
+  const date = new Date(valueMs);
+  if (Number.isNaN(date.getTime())) return "—";
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 export function metricQualityLabel(
@@ -514,6 +528,8 @@ export function formatMetricSource(value: MetricSource): string {
       return "eBPF";
     case "nstat":
       return "NStat";
+    case "pdh":
+      return "PDH";
     default:
       return value.replaceAll("_", " ");
   }
@@ -561,7 +577,7 @@ export function processMemoryTitle(process: ProcessSample): string {
 }
 
 export function optionalBytes(value: number | undefined): string {
-  return value === undefined ? "--" : formatBytes(value);
+  return value === undefined ? "—" : formatBytes(value);
 }
 
 export function poolKindLabel(kind: KernelPoolKind): string {
