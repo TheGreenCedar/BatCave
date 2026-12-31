@@ -44,7 +44,9 @@
     );
   }
   $: rows = [...members].sort(
-    (a, b) => (order.get(a.detail.workload_id) ?? order.size) - (order.get(b.detail.workload_id) ?? order.size),
+    (a, b) =>
+      (order.get(a.detail.workload_id) ?? order.size) -
+      (order.get(b.detail.workload_id) ?? order.size),
   );
 </script>
 
@@ -71,7 +73,7 @@
       onclick={() => onInspectMember(member.detail.workload_id)}
     >
       <span class="member-identity">
-        <span class="visually-hidden">Inspect </span>
+        <span class="visually-hidden">Inspect</span>
         <strong title={process.exe || process.name}>{process.name}</strong>
         <small>PID {process.pid}</small>
       </span>
@@ -80,7 +82,13 @@
           {@const reading = workloadReading(member, key)}
           {@const quality = process.quality?.[key]?.quality}
           <span title={reading.title}>
-            <small>{label} </small>{#if reading.label === "Unavailable"}<span aria-hidden="true">—</span><span class="visually-hidden">Unavailable</span>{:else}{quality === "estimated" ? "≈" : ""}{reading.label}{quality === "partial" ? " · partial" : ""}{/if}
+            <small>{label}</small>{#if reading.label === "Unavailable"}
+              <span aria-hidden="true">—</span><span class="visually-hidden">Unavailable</span>
+            {:else}
+              {quality === "estimated" ? "≈" : ""}{reading.label}{quality === "partial"
+                ? " · partial"
+                : ""}
+            {/if}
           </span>
         {/each}
       </span>

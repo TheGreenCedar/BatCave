@@ -59,12 +59,16 @@
     network: { label: "Network", icon: WifiHigh },
   } satisfies Record<DetailMode, { label: string; icon: typeof Cpu }>;
   const metrics = Object.keys(resourcesByMode) as DetailMode[];
-  $: columns = [status.primaryResource, ...metrics.filter((metric) => metric !== status.primaryResource)];
+  $: columns = [
+    status.primaryResource,
+    ...metrics.filter((metric) => metric !== status.primaryResource),
+  ];
 
   $: sampled = snapshot.sampled_at_ms !== null;
   $: showStatus =
     status.attention.tone !== "healthy" ||
-    !metricPresentation(snapshot.system.quality?.[status.primaryResource], "live", sampled).canDisplay;
+    !metricPresentation(snapshot.system.quality?.[status.primaryResource], "live", sampled)
+      .canDisplay;
   $: memoryAvailable =
     snapshot.system.memory_total_bytes > 0 &&
     metricPresentation(snapshot.system.quality?.memory, "live", sampled).canDisplay;
@@ -100,7 +104,10 @@
   }
 
   function handleFocusOut(event: FocusEvent & { currentTarget: HTMLDivElement }): void {
-    if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+    if (
+      !(event.relatedTarget instanceof Node) ||
+      !event.currentTarget.contains(event.relatedTarget)
+    ) {
       setInteraction("focus", false);
     }
   }
@@ -130,7 +137,9 @@
 
   function secondaryLabel(row: ProcessViewRow): string | null {
     if (row.kind === "group") {
-      return (row.root_pid ? `PID ${row.root_pid} · ` : "") + processCountText(row.detail.process_count);
+      return (
+        (row.root_pid ? `PID ${row.root_pid} · ` : "") + processCountText(row.detail.process_count)
+      );
     }
     const label = row.detail.process.name;
     const repeated = displayRows.some(
@@ -161,14 +170,19 @@
         onclick={() => onSelectResource(resource.mode)}
       >
         <span class="resource-card-label">
-          <span class={`resource-icon resource-icon-${resource.mode}`} style:color={resource.stroke}>
+          <span
+            class={`resource-icon resource-icon-${resource.mode}`}
+            style:color={resource.stroke}
+          >
             <Icon size={16} aria-hidden="true" />
           </span>
-          <span class="visually-hidden">Select </span>
+          <span class="visually-hidden">Select</span>
           <span>{resource.label}</span>
         </span>
         <span class="resource-card-value">
-          <strong class:unavailable={resource.value === resource.shortStatusLabel}>{resource.value}</strong>
+          <strong class:unavailable={resource.value === resource.shortStatusLabel}>
+            {resource.value}
+          </strong>
           {#if resourceQualityVisible(resource)}
             <small>{resource.shortStatusLabel}</small>
           {:else if resource.value !== resource.statusLabel}
@@ -222,11 +236,13 @@
           <span
             class="overview-col-label"
             data-column={index}
-            title={metric === "cpu"
-              ? "100% = one core. Average of the last five readings."
-              : metric === "memory"
-                ? "Resident memory"
-                : "Average of the last five readings."}
+            title={
+              metric === "cpu"
+                ? "100% = one core. Average of the last five readings."
+                : metric === "memory"
+                  ? "Resident memory"
+                  : "Average of the last five readings."
+            }
           >
             {#if index === 0}<SortIndicator active={true} direction="desc" />{/if}
             <span>{resourcesByMode[metric].label}</span>
@@ -257,11 +273,17 @@
               systemTool={resolvedIcon.systemTool ?? false}
             />
             <span class="overview-workload-name">
-              <span class="visually-hidden">Open </span>
-              <strong title={row.kind === "process" ? row.detail.process.exe || row.detail.process.name : row.detail.label}>
+              <span class="visually-hidden">Open</span>
+              <strong
+                title={
+                  row.kind === "process"
+                    ? row.detail.process.exe || row.detail.process.name
+                    : row.detail.label
+                }
+              >
                 {rowLabel(row)}
               </strong>
-              <span class="visually-hidden"> in Explore</span>
+              <span class="visually-hidden">in Explore</span>
               {#if missing}
                 <small>No longer ranked</small>
               {:else if secondaryLabel(row)}
@@ -287,7 +309,9 @@
           </button>
         {:else}
           <p class="overview-empty">
-            {status.primaryResource === "disk" ? "No process I/O readings." : leadingValue || "No readings."}
+            {status.primaryResource === "disk"
+              ? "No process I/O readings."
+              : leadingValue || "No readings."}
           </p>
         {/each}
       </div>
@@ -305,13 +329,34 @@
     <section class="overview-machine" aria-labelledby="machine-heading">
       <h3 id="machine-heading">This machine</h3>
       <dl>
-        <div><dt>OS</dt><dd>{machine?.os || "—"}</dd></div>
-        <div><dt>Processor</dt><dd>{machine?.processor || "—"}</dd></div>
-        <div><dt>Physical cores</dt><dd>{machine?.physical_cores || "—"}</dd></div>
-        <div><dt>Logical cores</dt><dd>{machine?.logical_cores || "—"}</dd></div>
-        <div><dt>Total memory</dt><dd>{memoryAvailable ? formatBytes(snapshot.system.memory_total_bytes) : "—"}</dd></div>
-        <div><dt>Uptime</dt><dd>{uptime(machine?.boot_time_s, snapshot.sampled_at_ms)}</dd></div>
-        <div><dt>Processes</dt><dd>{sampled ? snapshot.total_process_count.toLocaleString() : "—"}</dd></div>
+        <div>
+          <dt>OS</dt>
+          <dd>{machine?.os || "—"}</dd>
+        </div>
+        <div>
+          <dt>Processor</dt>
+          <dd>{machine?.processor || "—"}</dd>
+        </div>
+        <div>
+          <dt>Physical cores</dt>
+          <dd>{machine?.physical_cores || "—"}</dd>
+        </div>
+        <div>
+          <dt>Logical cores</dt>
+          <dd>{machine?.logical_cores || "—"}</dd>
+        </div>
+        <div>
+          <dt>Total memory</dt>
+          <dd>{memoryAvailable ? formatBytes(snapshot.system.memory_total_bytes) : "—"}</dd>
+        </div>
+        <div>
+          <dt>Uptime</dt>
+          <dd>{uptime(machine?.boot_time_s, snapshot.sampled_at_ms)}</dd>
+        </div>
+        <div>
+          <dt>Processes</dt>
+          <dd>{sampled ? snapshot.total_process_count.toLocaleString() : "—"}</dd>
+        </div>
       </dl>
       <footer>
         <button type="button" onclick={onOpenDiagnostics} aria-label="View diagnostics">

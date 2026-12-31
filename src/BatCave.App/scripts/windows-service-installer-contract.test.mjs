@@ -141,7 +141,7 @@ test("NSIS disables stock shared shortcuts and retains exact historical retireme
   const provisioner = await text("src/collector_service/windows_provisioner.rs");
   const retirement = await text("src/collector_service/windows_shortcut_retirement.rs");
 
-  assert.equal(packageJson.devDependencies["@tauri-apps/cli"], "2.13.0");
+  assert.equal(packageJson.devDependencies["@tauri-apps/cli"], "2.13.1");
   assert.doesNotMatch(
     installerTemplate,
     /shortcut|\.lnk|\$SMPROGRAMS|\$DESKTOP|MUI_(?:PAGE_)?STARTMENU|MUI_FINISHPAGE_SHOWREADME|\/DELETEAPPDATA/iu,
@@ -335,11 +335,11 @@ test("In-place upgrades retire only old package files in real installation direc
   assert.equal(upgrade.match(/!insertmacro BATCAVE_RETIRE_FILE /gu)?.length, 5);
 });
 
-test("Windows installer matches the reviewed Tauri 2.13.0 template and exports signed bytes", async () => {
+test("Windows installer matches the reviewed Tauri 2.13.1 template and exports signed bytes", async () => {
   const installerTemplate = await text("windows/installer-template.nsi");
   assert.equal(
     createHash("sha256").update(installerTemplate).digest("hex"),
-    "f6d90773909548915574fe4f70a0f5958d6ff39b69e986eca0c4e1b1b60d4209",
+    "8103257ac07de9a67f434e7efa507fbaedf254e77d36833ca2b1d8dcc814b1e4",
     "compare with the upstream commit recorded in the template and review every change before repinning",
   );
   const guiExport = [

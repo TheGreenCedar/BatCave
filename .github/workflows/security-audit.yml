@@ -56,7 +56,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
         with:
-          toolchain: 1.100.1
+          toolchain: 1.101.0
 
       - name: Install pinned cargo-audit
         run: cargo install cargo-audit --version 0.23.0 --locked

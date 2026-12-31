@@ -18,7 +18,8 @@
   export let onOpenSettings: () => void;
   export let onOpenDiagnostics: () => void;
 
-  $: chipLabel = pollState === "fixture" && healthTone === "healthy" ? "Layout fixture" : healthLabel;
+  $: chipLabel =
+    pollState === "fixture" && healthTone === "healthy" ? "Layout fixture" : healthLabel;
 </script>
 
 <header class="app-header">

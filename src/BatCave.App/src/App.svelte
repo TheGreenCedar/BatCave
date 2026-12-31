@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { FixtureInspectionArchive, refreshOpenInspection, InspectionRequestGate, getWorkloadInspection, type WorkloadInspection } from "./lib/workloadInspection";
+  import {
+    FixtureInspectionArchive,
+    refreshOpenInspection,
+    InspectionRequestGate,
+    getWorkloadInspection,
+    type WorkloadInspection,
+  } from "./lib/workloadInspection";
   import { invoke } from "@tauri-apps/api/core";
   import { check, type Update } from "@tauri-apps/plugin-updater";
   import CaretLeft from "phosphor-svelte/lib/CaretLeft";
@@ -10,7 +16,13 @@
   import type { DetailMode, ResourceSummaryOption } from "./lib/components/metrics/types";
   import MachineHistory from "./lib/components/metrics/MachineHistory.svelte";
   import SearchInput from "./lib/components/ui/SearchInput.svelte";
-  import { trends, retainSamples, type AppView, type MachineInfo, type ProcessAtSample } from "./lib/monitor";
+  import {
+    trends,
+    retainSamples,
+    type AppView,
+    type MachineInfo,
+    type ProcessAtSample,
+  } from "./lib/monitor";
   import type { SystemHistoryPoint } from "./lib/types";
   import Overview from "./lib/components/overview/Overview.svelte";
   import AttentionQueue from "./lib/components/processes/AttentionQueue.svelte";
@@ -23,10 +35,7 @@
     resolveAccessibilityFixtureState,
     type AccessibilityFixtureState,
   } from "./lib/accessibilityFixtures";
-  import {
-    buildOverviewContributor,
-    type CollectionState,
-  } from "./lib/cockpit";
+  import { buildOverviewContributor, type CollectionState } from "./lib/cockpit";
   import { uniqueWarningCount } from "./lib/diagnostics";
   import {
     privilegedCollectionLabel,
@@ -154,17 +163,13 @@
     WorkloadDetail,
   } from "./lib/types";
   import { UiPreferencePersistenceSequence } from "./lib/uiPreferencePersistence";
-  import {
-    StableUpdateController,
-    type StableUpdateState,
-  } from "./lib/stableUpdate";
+  import { StableUpdateController, type StableUpdateState } from "./lib/stableUpdate";
   import { RUNTIME_PROTOCOL_VERSION } from "./lib/generated/runtime-protocol-v4";
   import type { ProtocolMismatchView } from "./lib/protocol/runtimeProtocol";
 
   const historyPointOptions = [30, 72, 180, 360] as const;
   type HistoryPointLimit = (typeof historyPointOptions)[number];
   type CommandErrorSurface = "global" | "settings" | "workload";
-
 
   const pollIntervals = [500, 1000, 2000] as const;
   const historyStorageKey = "batcave.monitor.history-points";
@@ -251,8 +256,11 @@
   }
   $: activeTheme = chartPalettes[resolvedThemeName];
   $: presentation = platformPresentation(snapshot.environment);
-  $: checkNetworkSetup = diagnosticsOpen && pollState === "native" &&
-    snapshot.environment.platform === "linux" && runtimeMutationAllowed(protocolMismatch);
+  $: checkNetworkSetup =
+    diagnosticsOpen &&
+    pollState === "native" &&
+    snapshot.environment.platform === "linux" &&
+    runtimeMutationAllowed(protocolMismatch);
   $: if (checkNetworkSetup) {
     void fedoraNetworkSetupAvailable(invoke).then((available) => {
       networkSetupAvailable = available;
@@ -260,7 +268,10 @@
   } else {
     networkSetupAvailable = false;
   }
-  $: memoryPercent = percentage(snapshot.system.memory_used_bytes, snapshot.system.memory_total_bytes);
+  $: memoryPercent = percentage(
+    snapshot.system.memory_used_bytes,
+    snapshot.system.memory_total_bytes,
+  );
   $: processViewRows = ranking.rows;
   $: rankingUpdateAvailable = ranking.updateAvailable;
   $: totalProcessCount = snapshot.total_process_count || snapshot.system.process_count;
@@ -270,16 +281,22 @@
   let matchedWorkloadCount = 0;
   $: pages = Math.max(1, Math.ceil(matchedWorkloadCount / pageSize));
   $: displaySort = grouped || sortKey !== "attention" ? sortKey : "cpu";
-  $: exploreCountLabel = !grouped ? `${matchedWorkloadCount} processes` : processCountLabel(
-    matchedWorkloadCount,
-    totalProcessCount,
-    focusMode,
-    searchText,
-    countWorkloadRows(processViewRows, ranking.staleKeys),
+  $: exploreCountLabel = !grouped
+    ? `${matchedWorkloadCount} processes`
+    : processCountLabel(
+        matchedWorkloadCount,
+        totalProcessCount,
+        focusMode,
+        searchText,
+        countWorkloadRows(processViewRows, ranking.staleKeys),
+      );
+  $: iconProcesses = snapshot.overview_rows.flatMap((row) =>
+    row.kind === "process" ? [row.detail.process] : [],
   );
-  $: iconProcesses = snapshot.overview_rows.flatMap((row) => row.kind === "process" ? [row.detail.process] : []);
   $: processIcons = buildResolvedProcessIconCatalog(
-    activeView === "history" && !detailOpen ? [] : [...iconProcesses, ...filteredProcesses, ...(selectedProcess ? [selectedProcess] : [])],
+    activeView === "history" && !detailOpen
+      ? []
+      : [...iconProcesses, ...filteredProcesses, ...(selectedProcess ? [selectedProcess] : [])],
     nativeProcessIcons,
   );
   $: filteredProcesses = processViewRows.flatMap((row) =>
@@ -288,7 +305,12 @@
   $: selectedRow = inspection?.stable_id === selectedWorkloadId ? inspection.row : null;
   // A background refresh of the same workload must not flip the pane to
   // "last recorded" for the one tick the inspection lags the snapshot.
-  $: inspectionCurrent = inspection?.stable_id === selectedWorkloadId && inspection.status === "current" && inspection.sample_seq + 1 >= snapshot.sample_seq && collectionState === "live" && !inspectionError;
+  $: inspectionCurrent =
+    inspection?.stable_id === selectedWorkloadId &&
+    inspection.status === "current" &&
+    inspection.sample_seq + 1 >= snapshot.sample_seq &&
+    collectionState === "live" &&
+    !inspectionError;
   // Only a first load for a newly selected workload shows the loading notice.
   $: inspectionFirstLoad = inspectionLoading && inspection?.stable_id !== selectedWorkloadId;
   $: void refreshInspection(
@@ -298,10 +320,9 @@
     detailSubject === "process" && detailOpen,
   );
   $: selectedWorkload = selectedRow?.detail ?? null;
-  $: selectedProcess =
-    selectedWorkload?.kind === "process" ? selectedWorkload.process : null;
-  $: selectedWorkloadIconKind =
-    ((selectedRow?.icon_kind ?? "process") as import("./lib/process").ProcessIconKind);
+  $: selectedProcess = selectedWorkload?.kind === "process" ? selectedWorkload.process : null;
+  $: selectedWorkloadIconKind = (selectedRow?.icon_kind ??
+    "process") as import("./lib/process").ProcessIconKind;
   $: selectedWorkloadIcon =
     selectedRow?.kind === "group" && selectedRow.icon_source
       ? resolvedProcessIcon(processIcons, selectedRow.icon_source)
@@ -317,21 +338,25 @@
       ? "Native telemetry"
       : "Fixture demo";
   $: systemQuality = snapshot.system.quality ?? {};
-  $: rankingNote = grouped ? rankingWindowNote : "CPU, I/O and network average available readings from the last five samples.";
+  $: rankingNote = grouped
+    ? rankingWindowNote
+    : "CPU, I/O and network average available readings from the last five samples.";
   $: visibleProcessColumns = processColumns.map((column) => {
-      const base =
-        column.key === "memory" ? presentation.memoryLabel : (column.description ?? "");
-      const smoothed = column.key === "cpu" || column.key === "io" || column.key === "network";
-      return { ...column, description: smoothed ? `${base} ${rankingNote}` : base };
-    });
-  $: rankedSortOptions = sortOptions.filter(option => grouped || option.value !== "attention").map((option) =>
-    option.value === "cpu" || option.value === "io" || option.value === "network"
-      ? { ...option, description: `${option.description} ${rankingNote}` }
-      : option,
-  );
+    const base = column.key === "memory" ? presentation.memoryLabel : (column.description ?? "");
+    const smoothed = column.key === "cpu" || column.key === "io" || column.key === "network";
+    return { ...column, description: smoothed ? `${base} ${rankingNote}` : base };
+  });
+  $: rankedSortOptions = sortOptions
+    .filter((option) => grouped || option.value !== "attention")
+    .map((option) =>
+      option.value === "cpu" || option.value === "io" || option.value === "network"
+        ? { ...option, description: `${option.description} ${rankingNote}` }
+        : option,
+    );
   $: memoryAccounting = snapshot.system.memory_accounting;
   $: blockedProcessCount =
-    memoryAccounting?.denied_process_count ?? snapshot.processes.filter((process) => process.access_state === "denied").length;
+    memoryAccounting?.denied_process_count ??
+    snapshot.processes.filter((process) => process.access_state === "denied").length;
   $: adminStatus = privilegedCollectionLabel(snapshot.admin_mode, blockedProcessCount);
   $: diskReadRate = snapshot.system.disk_read_bps;
   $: diskWriteRate = snapshot.system.disk_write_bps;
@@ -355,7 +380,14 @@
   const collectionHysteresis = createCollectionHysteresis();
   let limitedLatched = false;
   let transportState: CollectionState = "starting";
-  $: transportState = pollState === "starting" ? "starting" : pollState === "error" ? "stale" : isPaused ? "paused" : "live";
+  $: transportState =
+    pollState === "starting"
+      ? "starting"
+      : pollState === "error"
+        ? "stale"
+        : isPaused
+          ? "paused"
+          : "live";
   $: telemetry = applyCollectionHysteresis(
     buildTelemetryPresentation(snapshot, transportState),
     limitedLatched,
@@ -370,11 +402,21 @@
     detailMode,
   );
   $: overviewRows = leadingOverviewRows(snapshot.overview_rows, detailMode, 5);
-  $: overviewPrimaryContributor = buildOverviewContributor(snapshot, detailMode, collectionState, overviewRows[0] ?? null);
-  $: overviewPrimaryProcess = overviewPrimaryContributor.row?.kind === "process" ? overviewPrimaryContributor.row.detail.process : null;
+  $: overviewPrimaryContributor = buildOverviewContributor(
+    snapshot,
+    detailMode,
+    collectionState,
+    overviewRows[0] ?? null,
+  );
+  $: overviewPrimaryProcess =
+    overviewPrimaryContributor.row?.kind === "process"
+      ? overviewPrimaryContributor.row.detail.process
+      : null;
   $: healthTone = telemetry.tone;
   $: healthLabel = telemetry.label;
-  $: liveStatus = rankingUpdateAvailable ? `${healthLabel}. A new workload ranking is available.` : healthLabel;
+  $: liveStatus = rankingUpdateAvailable
+    ? `${healthLabel}. A new workload ranking is available.`
+    : healthLabel;
   $: resourceSummaries = [
     {
       mode: "cpu",
@@ -386,7 +428,14 @@
           label: "Busiest core",
           value: metricValueLabel(corePeak, logicalCpuMetricQuality(systemQuality), formatPercent),
         },
-        { label:"Idle", value:metricValueLabel(100 - Math.round(snapshot.system.cpu_percent), systemQuality.cpu, formatPercent) },
+        {
+          label: "Idle",
+          value: metricValueLabel(
+            100 - Math.round(snapshot.system.cpu_percent),
+            systemQuality.cpu,
+            formatPercent,
+          ),
+        },
       ],
       statusLabel: resourceQualityStatus(systemQuality.cpu, collectionState),
       shortStatusLabel: resourceQualityStatus(systemQuality.cpu, collectionState),
@@ -402,9 +451,20 @@
       supportingMetrics: [
         {
           label: "Used",
-          value: metricValueLabel(snapshot.system.memory_used_bytes, systemQuality.memory, formatBytes),
+          value: metricValueLabel(
+            snapshot.system.memory_used_bytes,
+            systemQuality.memory,
+            formatBytes,
+          ),
         },
-        { label:"Total", value:metricValueLabel(snapshot.system.memory_total_bytes, systemQuality.memory, formatBytes) },
+        {
+          label: "Total",
+          value: metricValueLabel(
+            snapshot.system.memory_total_bytes,
+            systemQuality.memory,
+            formatBytes,
+          ),
+        },
       ],
       statusLabel: resourceQualityStatus(systemQuality.memory, collectionState),
       shortStatusLabel: resourceQualityStatus(systemQuality.memory, collectionState),
@@ -433,7 +493,10 @@
       label: "Network",
       value: metricValueLabel(networkDownRate + networkUpRate, systemQuality.network, formatRate),
       supportingMetrics: [
-        { label: "Down", value: metricValueLabel(networkDownRate, systemQuality.network, formatRate) },
+        {
+          label: "Down",
+          value: metricValueLabel(networkDownRate, systemQuality.network, formatRate),
+        },
         { label: "Up", value: metricValueLabel(networkUpRate, systemQuality.network, formatRate) },
       ],
       statusLabel: resourceQualityStatus(systemQuality.network, collectionState),
@@ -446,7 +509,9 @@
 
   onMount(() => {
     if (hasTauriRuntime()) {
-      void invoke<MachineInfo>("get_machine_info").then((info) => (machine = info)).catch(() => (machine = null));
+      void invoke<MachineInfo>("get_machine_info")
+        .then((info) => (machine = info))
+        .catch(() => (machine = null));
     }
     let stopPolling: (() => void) | undefined;
     const systemThemeQuery = window.matchMedia("(prefers-color-scheme: light)");
@@ -497,7 +562,14 @@
           ? "explore"
           : "overview";
       } else {
-        ingest(makeFixtureSnapshot(fixtureTick, currentRuntimeQuery(), browserFixturePlatform, accessibilityFixtureState ? "compact" : "dense"));
+        ingest(
+          makeFixtureSnapshot(
+            fixtureTick,
+            currentRuntimeQuery(),
+            browserFixturePlatform,
+            accessibilityFixtureState ? "compact" : "dense",
+          ),
+        );
       }
     } else if (runtimeMode() === "unavailable") {
       lastError = "BatCave telemetry requires the native desktop runtime.";
@@ -554,7 +626,12 @@
       pollState = "fixture";
       lastError = "";
       protocolMismatch = null;
-      return makeFixtureSnapshot(fixtureTick, currentRuntimeQuery(), browserFixturePlatform, accessibilityFixtureState ? "compact" : "dense");
+      return makeFixtureSnapshot(
+        fixtureTick,
+        currentRuntimeQuery(),
+        browserFixturePlatform,
+        accessibilityFixtureState ? "compact" : "dense",
+      );
     }
     if (mode === "unavailable") {
       const message = "BatCave telemetry requires the native desktop runtime.";
@@ -620,11 +697,9 @@
   }
 
   function seedAccessibilityProcessIcon(next: RuntimeSnapshot): void {
-    const donor = next.overview_rows.flatMap((row) =>
-      row.kind === "process" ? [row.detail.process] : [],
-    ).find(
-      (process) => processIconFamily(process.name) === "fixtureworker",
-    );
+    const donor = next.overview_rows
+      .flatMap((row) => (row.kind === "process" ? [row.detail.process] : []))
+      .find((process) => processIconFamily(process.name) === "fixtureworker");
     if (donor) nativeProcessIcons = { [processIconKey(donor)]: fixtureProcessIcon };
   }
 
@@ -705,10 +780,7 @@
     }
   }
 
-  function persistUiPreferences(
-    preference: ThemePreference,
-    limit: HistoryPointLimit,
-  ): void {
+  function persistUiPreferences(preference: ThemePreference, limit: HistoryPointLimit): void {
     const serializedTheme = serializeThemePreference(preference);
     window.localStorage.setItem(themeStorageKey, serializedTheme);
     window.localStorage.setItem(historyStorageKey, String(limit));
@@ -786,7 +858,14 @@
     const mode = runtimeMode();
     if (mode === "fixture") {
       fixtureTick += 1;
-      ingest(makeFixtureSnapshot(fixtureTick, currentRuntimeQuery(), browserFixturePlatform, accessibilityFixtureState ? "compact" : "dense"));
+      ingest(
+        makeFixtureSnapshot(
+          fixtureTick,
+          currentRuntimeQuery(),
+          browserFixturePlatform,
+          accessibilityFixtureState ? "compact" : "dense",
+        ),
+      );
       applyPendingRanking();
       return;
     }
@@ -915,7 +994,14 @@
     const mode = runtimeMode();
     if (mode === "fixture") {
       runtimeQueryRequestSeq += 1;
-      ingest(makeFixtureSnapshot(fixtureTick, query, browserFixturePlatform, accessibilityFixtureState ? "compact" : "dense"));
+      ingest(
+        makeFixtureSnapshot(
+          fixtureTick,
+          query,
+          browserFixturePlatform,
+          accessibilityFixtureState ? "compact" : "dense",
+        ),
+      );
       onApplied?.();
       applyPendingRanking();
       return;
@@ -1058,7 +1144,11 @@
   }
 
   function hydrateRuntimeControls(next: RuntimeSnapshot): void {
-    if (next.source === "fixture" || hasHydratedRuntimeSettings || (!hasNativeSnapshot && pollState === "error")) {
+    if (
+      next.source === "fixture" ||
+      hasHydratedRuntimeSettings ||
+      (!hasNativeSnapshot && pollState === "error")
+    ) {
       return;
     }
 
@@ -1075,8 +1165,7 @@
     isPaused = next.settings.paused;
     const pendingTheme = parseThemePreference(window.localStorage.getItem(themeStorageKey));
     const pendingHistory = Number(window.localStorage.getItem(historyStorageKey));
-    const hasPendingUiMigration =
-      pendingTheme !== null || isHistoryPointLimit(pendingHistory);
+    const hasPendingUiMigration = pendingTheme !== null || isHistoryPointLimit(pendingHistory);
     let shouldPersistUiPreferences = false;
     if (hasPendingUiMigration) {
       if (pendingTheme !== null) themePreference = pendingTheme;
@@ -1087,7 +1176,8 @@
       parseThemePreference(next.settings.ui_preferences.theme) &&
       isHistoryPointLimit(next.settings.ui_preferences.history_point_limit)
     ) {
-      themePreference = parseThemePreference(next.settings.ui_preferences.theme) ?? defaultThemePreference;
+      themePreference =
+        parseThemePreference(next.settings.ui_preferences.theme) ?? defaultThemePreference;
       historyPointLimit = next.settings.ui_preferences.history_point_limit;
       clearMigratedUiPreferences(next);
     } else {
@@ -1128,7 +1218,11 @@
       : fixtureInspection.processesAt(sampleSeq);
   }
 
-  function selectProcess(selection: string, sample: number | null = null, parent: WorkloadInspection | null = null): void {
+  function selectProcess(
+    selection: string,
+    sample: number | null = null,
+    parent: WorkloadInspection | null = null,
+  ): void {
     if (activeView !== "history") activateView("explore");
     initialSample = sample;
     const returning = returnGroup?.stable_id === selection ? returnGroup : null;
@@ -1300,7 +1394,11 @@
 
   function handleAppKeydown(event: KeyboardEvent): void {
     const target = event.target;
-    if (event.key === "Enter" && target instanceof HTMLInputElement && target.id === "process-search") {
+    if (
+      event.key === "Enter" &&
+      target instanceof HTMLInputElement &&
+      target.id === "process-search"
+    ) {
       flushRuntimeQuery();
       return;
     }
@@ -1337,7 +1435,8 @@
   function updateProcessRows(incoming: ProcessViewRow[], refreshOrder = false): void {
     if (!grouped) incoming = individualRows(incoming, sortKey, sortDirection, searchText);
     matchedWorkloadCount = countWorkloadRows(incoming);
-    const held = !refreshOrder && shouldHoldProcessOrder({ view: activeView, interacting: queueInteracting });
+    const held =
+      !refreshOrder && shouldHoldProcessOrder({ view: activeView, interacting: queueInteracting });
     const lastPage = Math.max(0, Math.ceil(matchedWorkloadCount / pageSize) - 1);
     page = Math.min(page, lastPage);
     ranking = advanceProcessRanking(ranking.rows, incoming, held, pageSize, page * pageSize);
@@ -1361,22 +1460,40 @@
     lastHistorySampleSeq = snapshot.sample_seq;
   }
 
-
-  async function refreshInspection(stableId: string, pointLimit: HistoryPointLimit, publication: number, visible: boolean): Promise<void> {
-    const ticket = inspectionGate.beginForVisiblePane(stableId, pointLimit, publication, visible && !!stableId && !protocolMismatch);
-    if (!stableId || protocolMismatch) { inspection = null; inspectionLoading = false; return; }
-    if (!ticket) { inspectionLoading = false; return; }
+  async function refreshInspection(
+    stableId: string,
+    pointLimit: HistoryPointLimit,
+    publication: number,
+    visible: boolean,
+  ): Promise<void> {
+    const ticket = inspectionGate.beginForVisiblePane(
+      stableId,
+      pointLimit,
+      publication,
+      visible && !!stableId && !protocolMismatch,
+    );
+    if (!stableId || protocolMismatch) {
+      inspection = null;
+      inspectionLoading = false;
+      return;
+    }
+    if (!ticket) {
+      inspectionLoading = false;
+      return;
+    }
     inspectionLoading = true;
     inspectionError = "";
     try {
-      const result = runtimeMode() === "native"
-        ? await getWorkloadInspection(invoke, stableId, pointLimit)
-        : await Promise.resolve(fixtureInspection.read(stableId, pointLimit));
+      const result =
+        runtimeMode() === "native"
+          ? await getWorkloadInspection(invoke, stableId, pointLimit)
+          : await Promise.resolve(fixtureInspection.read(stableId, pointLimit));
       if (!inspectionGate.accept(ticket, result)) return;
       inspection = refreshOpenInspection(inspection, result);
       inspectionLoading = false;
     } catch (error) {
-      if (!inspectionGate.accept(ticket, { stable_id: stableId, publication_seq: publication })) return;
+      if (!inspectionGate.accept(ticket, { stable_id: stableId, publication_seq: publication }))
+        return;
       inspectionLoading = false;
       const message = commandErrorMessage(error, "Unable to load this workload.");
       if (message !== "workload_inspection_publication_pending") inspectionError = message;
@@ -1392,7 +1509,10 @@
     return metric.canDisplay ? formatter(value) : metric.emptyLabel;
   }
 
-  function resourceQualityStatus(quality: MetricQualityInfo | undefined, state: CollectionState): string {
+  function resourceQualityStatus(
+    quality: MetricQualityInfo | undefined,
+    state: CollectionState,
+  ): string {
     return metricPresentation(quality, state, snapshot.sampled_at_ms !== null).label;
   }
 
@@ -1416,7 +1536,7 @@
       `CPU (one-core-equivalent): ${displayProcessMetricValue(process.cpu_percent, process.quality?.cpu, formatPercent)}`,
       `${presentation.memoryLabel}: ${residentMemoryValue(process, snapshot.environment.platform)}`,
       `${presentation.privateMemoryLabel}: ${privateMemoryValue(process, snapshot.environment.platform)}`,
-      `Read/write I/O rate: ${displayProcessMetricValue((process.io_read_bps + process.io_write_bps), process.quality?.io, formatRate)}`,
+      `Read/write I/O rate: ${displayProcessMetricValue(process.io_read_bps + process.io_write_bps, process.quality?.io, formatRate)}`,
       `Other I/O rate: ${displayProcessMetricValue(process.other_io_bps, process.quality?.other_io, formatOptionalRate)}`,
       `Network: ${processNetworkLabel(process)}`,
       `Access: ${accessLabel(process.access_state)}`,
@@ -1463,13 +1583,19 @@
     }
 
     try {
-      await navigator.clipboard.writeText((inspectionCurrent ? workloadSummary(selectedWorkload) : `Last recorded sample (${inspection?.catalog?.sampled_at_ms ? new Date(inspection.catalog.sampled_at_ms).toISOString() : "time unavailable"})\n${workloadSummary(selectedWorkload)}`));
+      await navigator.clipboard.writeText(
+        inspectionCurrent
+          ? workloadSummary(selectedWorkload)
+          : `Last recorded sample (${inspection?.catalog?.sampled_at_ms ? new Date(inspection.catalog.sampled_at_ms).toISOString() : "time unavailable"})\n${workloadSummary(selectedWorkload)}`,
+      );
       copyStatus = "Workload summary copied.";
       commandError = "";
     } catch (error) {
       const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       const textarea = document.createElement("textarea");
-      textarea.value = (inspectionCurrent ? workloadSummary(selectedWorkload) : `Last recorded sample (${inspection?.catalog?.sampled_at_ms ? new Date(inspection.catalog.sampled_at_ms).toISOString() : "time unavailable"})\n${workloadSummary(selectedWorkload)}`);
+      textarea.value = inspectionCurrent
+        ? workloadSummary(selectedWorkload)
+        : `Last recorded sample (${inspection?.catalog?.sampled_at_ms ? new Date(inspection.catalog.sampled_at_ms).toISOString() : "time unavailable"})\n${workloadSummary(selectedWorkload)}`;
       textarea.setAttribute("readonly", "");
       textarea.style.position = "fixed";
       textarea.style.opacity = "0";
@@ -1490,7 +1616,6 @@
       commandError = "";
     }
   }
-
 </script>
 
 <svelte:head>
@@ -1506,7 +1631,8 @@
       <strong>Telemetry protocol mismatch</strong>
       <span>{protocolMismatch.message}</span>
       <small>
-        Reader v{RUNTIME_PROTOCOL_VERSION} · writer {protocolMismatch.writerVersion ?? "unknown"} · minimum reader
+        Reader v{RUNTIME_PROTOCOL_VERSION} · writer {protocolMismatch.writerVersion ?? "unknown"} ·
+        minimum reader
         {protocolMismatch.minimumReaderVersion ?? "unknown"}
       </small>
     </section>
@@ -1686,7 +1812,9 @@
     {lastError}
     {adminStatus}
     open={diagnosticsOpen}
-    onEnableFedoraNetwork={checkNetworkSetup && networkSetupAvailable ? () => enableFedoraNetwork(invoke) : null}
+    onEnableFedoraNetwork={
+      checkNetworkSetup && networkSetupAvailable ? () => enableFedoraNetwork(invoke) : null
+    }
     onClose={() => (diagnosticsOpen = false)}
   />
 

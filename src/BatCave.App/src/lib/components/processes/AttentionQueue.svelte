@@ -76,7 +76,9 @@
     const currentKeys = Object.keys(expandedGroups);
     if (!currentKeys.some((key) => !visibleKeys.has(key))) return;
 
-    expandedGroups = Object.fromEntries(currentKeys.filter((key) => visibleKeys.has(key)).map((key) => [key, true]));
+    expandedGroups = Object.fromEntries(
+      currentKeys.filter((key) => visibleKeys.has(key)).map((key) => [key, true]),
+    );
   }
 </script>
 

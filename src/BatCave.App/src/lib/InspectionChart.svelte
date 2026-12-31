@@ -80,11 +80,7 @@
         : "";
     const quality =
       coverage ||
-      (info?.quality === "partial"
-        ? "Partial"
-        : info?.quality === "estimated"
-          ? "Estimated"
-          : "");
+      (info?.quality === "partial" ? "Partial" : info?.quality === "estimated" ? "Estimated" : "");
     const unit = system
       ? ""
       : metric === "cpu"
@@ -94,7 +90,9 @@
           : metric === "io"
             ? "Read and write combined"
             : "Download and upload combined";
-    const title = [unit, info?.source && formatMetricSource(info.source)].filter(Boolean).join(" · ");
+    const title = [unit, info?.source && formatMetricSource(info.source)]
+      .filter(Boolean)
+      .join(" · ");
     return { quality, title, missing: info?.quality === "held" ? "Pending" : "Unavailable" };
   }
 </script>
@@ -110,9 +108,11 @@
           datetime={new Date(selected.sampled_at_ms).toISOString()}
           title={new Date(selected.sampled_at_ms).toISOString()}
         >
-          {sequence === null && preview === null ? (current ? "Live · " : "Last recorded · ") : ""}{chartClock.format(
-            selected.sampled_at_ms,
-          )}
+          {sequence === null && preview === null
+            ? current
+              ? "Live · "
+              : "Last recorded · "
+            : ""}{chartClock.format(selected.sampled_at_ms)}
         </time>
       {:else}
         <span role="status">Selected reading expired.</span>
@@ -162,8 +162,8 @@
             {:else}
               <ArrowsOutSimple size={14} aria-hidden="true" />
             {/if}
-            {#if plot.name === "I/O"}<span class="visually-hidden">Read/write </span>{/if}
-            <span>{plot.name}<span class="visually-hidden"> history</span></span>
+            {#if plot.name === "I/O"}<span class="visually-hidden">Read/write</span>{/if}
+            <span>{plot.name}<span class="visually-hidden">history</span></span>
             {#if plot.metric === "cpu" && source.kind === "workload"}
               <small>100% = 1 core</small>
             {/if}
@@ -176,7 +176,9 @@
             {#each series as line}
               <span class="reading">
                 {#if line.label}
-                  <small><i class:dash={line.dashed} style:color={line.stroke}></i>{line.label}</small>
+                  <small>
+                    <i class:dash={line.dashed} style:color={line.stroke}></i>{line.label}
+                  </small>
                 {/if}
                 <strong class:missing={line.y === null}>{line.text}</strong>
               </span>

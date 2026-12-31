@@ -34,7 +34,7 @@
   {#if kind === "batcave"}
     <img src={brandIcon} alt="" />
   {:else if src}
-    <img src={src} alt="" />
+    <img {src} alt="" />
   {:else if kind === "apple"}
     <AppleLogo size={16} weight="fill" class="optical-brand" />
   {:else if kind === "browser"}

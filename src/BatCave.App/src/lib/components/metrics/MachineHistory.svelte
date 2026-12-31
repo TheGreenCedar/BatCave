@@ -48,17 +48,13 @@
   $: columns = [sort, ...metrics.filter((key) => key !== sort)];
   $: query = filter.trim().toLowerCase();
   $: matches = rows
-    .filter(
-      (row) => !query || row.name.toLowerCase().includes(query) || row.pid.includes(query),
-    )
+    .filter((row) => !query || row.name.toLowerCase().includes(query) || row.pid.includes(query))
     .sort((a, b) => (b[sort] ?? -1) - (a[sort] ?? -1) || Number(a.pid) - Number(b.pid));
   $: axisTicks = (() => {
     if (points.length <= 1) return [];
     const start = points[0].sampled_at_ms;
     const end = points[points.length - 1].sampled_at_ms;
-    const raw = [0, 1, 2, 3, 4].map((index) =>
-      clock.format(start + ((end - start) * index) / 4),
-    );
+    const raw = [0, 1, 2, 3, 4].map((index) => clock.format(start + ((end - start) * index) / 4));
     return raw.map((label, index) => {
       if (index === 0) return label;
       if (index === raw.length - 1) return label === raw[0] ? "" : label;
@@ -141,7 +137,9 @@
         {#if !frozen}
           <StatusDot tone={liveCollection ? "healthy" : "warning"} />
         {/if}
-        <span>{frozen ? (liveCollection ? "Go live" : "Latest") : liveCollection ? "Live" : "Paused"}</span>
+        <span>
+          {frozen ? (liveCollection ? "Go live" : "Latest") : liveCollection ? "Live" : "Paused"}
+        </span>
       </button>
     {/if}
   </header>
@@ -155,7 +153,9 @@
               {@const value = line.valueAt(cursor)}
               <div class="reading" class:single={!line.label}>
                 {#if line.label}
-                  <span><i class:dash={line.dashed} style:color={line.stroke}></i>{line.label}</span>
+                  <span>
+                    <i class:dash={line.dashed} style:color={line.stroke}></i>{line.label}
+                  </span>
                 {/if}
                 <strong>{value === null ? "—" : track.scale(value)}</strong>
               </div>
@@ -171,7 +171,9 @@
             }}
             onpointerleave={() => (hover = null)}
             onkeydown={(event) => step(event, track.metric)}
-            onclick={(event) => pin(event.detail ? nearestSample(points, event) : cursor, track.metric)}
+            onclick={(event) =>
+              pin(event.detail ? nearestSample(points, event) : cursor, track.metric)
+            }
           >
             <AreaPlot
               series={track.lines.map((line) => {
@@ -181,7 +183,9 @@
               cursor={frozen || hover !== null ? sampleX(points, current) : null}
             />
           </button>
-          <span class="scale">{track.lines.some((line) => line.line) ? track.scale(track.maximum) : ""}</span>
+          <span class="scale">
+            {track.lines.some((line) => line.line) ? track.scale(track.maximum) : ""}
+          </span>
         </div>
       {/each}
       {#if axisTicks.length > 0}
@@ -197,7 +201,11 @@
         <header class="sample-processes-header">
           <h3>Processes</h3>
           <span role="status">
-            {reading ? "Reading…" : error ? "Couldn’t read this sample." : `${rows.length} recorded`}
+            {reading
+              ? "Reading…"
+              : error
+                ? "Couldn’t read this sample."
+                : `${rows.length} recorded`}
           </span>
           <SearchInput
             bind:value={filter}
@@ -212,9 +220,11 @@
           {#each columns as key (key)}
             <button
               type="button"
-              title={key === "io"
-                ? "Process I/O can include cached data and can differ from physical disk totals."
-                : undefined}
+              title={
+                key === "io"
+                  ? "Process I/O can include cached data and can differ from physical disk totals."
+                  : undefined
+              }
               class="history-sort-btn"
               class:chosen={sort === key}
               aria-pressed={sort === key}
@@ -260,7 +270,9 @@
     {/if}
   {:else}
     <p class="history-empty-note">
-      {liveCollection ? "Waiting for a sample…" : "Monitoring paused. Resume monitoring in Settings to record history."}
+      {liveCollection
+        ? "Waiting for a sample…"
+        : "Monitoring paused. Resume monitoring in Settings to record history."}
     </p>
   {/if}
 </main>

@@ -12,8 +12,8 @@
     "required_role": "Artifact Signing Certificate Profile Signer",
     "azure_login": {
       "repository": "Azure/login",
-      "version": "v3.1.0",
-      "commit": "a641126d1b8aa4d1fa005f4f92df94a3a4c4c906"
+      "version": "v3.1.1",
+      "commit": "dd104cccd42cbd608de2c6d3d0c5822097a29b4e"
     }
   },
   "client_packages": [
