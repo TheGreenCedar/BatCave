@@ -20,7 +20,7 @@
       "id": "RUSTSEC-2026-0370",
       "kind": "unmaintained",
       "package": "zvariant",
-      "version": "5.15.1",
+      "version": "5.15.2",
       "runtime_reachability": "Linux desktop through tauri-plugin-single-instance and zbus.",
       "upstream_blocker": "The current single-instance plugin requires zbus 5, which still depends on this family."
     },
