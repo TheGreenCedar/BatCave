@@ -28,6 +28,7 @@
     "test:browser-fixture": "node --test scripts/browser-fixture.test.ts",
     "test:accessibility-fixtures": "node --test scripts/accessibility-fixtures.test.ts",
     "test:accessibility": "playwright test --config playwright.config.ts",
+    "test:style-book": "playwright test --config playwright.config.ts scripts/style-book.spec.ts",
     "test:runtime-protocol": "node --test scripts/runtime-protocol.test.ts",
     "test:protocol-payload": "node --test scripts/protocol-payload-guardrail.test.ts",
     "test:update-lifecycle": "node --test scripts/update-lifecycle.test.ts",

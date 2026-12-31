@@ -5,21 +5,16 @@
   import Desktop from "phosphor-svelte/lib/Desktop";
   import Copy from "phosphor-svelte/lib/Copy";
   import ProcessIcon from "../processes/ProcessIcon.svelte";
+  import DrawerShell from "../ui/DrawerShell.svelte";
   import { displayProcessName } from "../../cockpit";
   import { processCountText, processIdentity, processStatusLabel } from "../../process";
   import { accessLabel, displayGroupMetricValue } from "../../format";
-  import X from "phosphor-svelte/lib/X";
-  import { focusDialogStart, trapDialogFocus } from "../../dialogFocus";
   import type { TelemetryPresentation } from "../../telemetryPresentation";
   import type { DetailMode } from "../metrics/types";
   import type { ProcessIconKind } from "../../process";
   import type { PlatformPresentation } from "../../platformPresentation";
   import type { ChartPalette } from "../../themes";
-  import type {
-    RuntimeSnapshot,
-    SystemHistoryPoint,
-    WorkloadDetail,
-  } from "../../types";
+  import type { RuntimeSnapshot, SystemHistoryPoint, WorkloadDetail } from "../../types";
   import GroupInspector from "./GroupInspector.svelte";
   import ProcessInspector from "./ProcessInspector.svelte";
   import SystemDetail from "./SystemDetail.svelte";
@@ -51,6 +46,7 @@
   export let onInspectMember: (id: string) => void;
   export let onBackToGroup: (() => void) | null = null;
 
+  let shell: DrawerShell | null = null;
   let sequence: number | null = null;
   $: sequence = initialSample;
   $: mode = detailMode;
@@ -58,78 +54,61 @@
   function changeDetail(open: () => void, keepTime = false) {
     if (!keepTime) sequence = null;
     open();
-    pane?.querySelector(".detail-pane-scroll")?.scrollTo(0, 0);
-    if (pane) focusDialogStart(pane);
+    shell?.scrollTop();
+    shell?.focusStart();
   }
 
-  let pane: HTMLDialogElement | null = null;
   $: workload = subject === "process" ? selectedWorkload : null;
   $: process = workload?.kind === "process" ? workload.process : null;
   $: identity = process ? processIdentity(process) : null;
   $: group = workload?.kind === "group" ? workload : null;
   $: copyFailed = copyStatus !== "" && copyStatus !== "Workload summary copied.";
-
-  $: if (pane && !pane.open) {
-    pane.showModal();
-    focusDialogStart(pane);
-  }
-
-  function requestClose(): void {
-    pane?.close();
-    onClose();
-  }
-
-  function handleBackdropClick(event: MouseEvent): void {
-    if (event.target === event.currentTarget && event.currentTarget instanceof HTMLDialogElement) {
-      requestClose();
-    }
-  }
-
-  function handleCancel(event: Event): void {
-    event.preventDefault();
-    requestClose();
-  }
-
-  function handleKeydown(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      requestClose();
-      return;
-    }
-    if (pane) {
-      trapDialogFocus(event, pane);
-    }
-  }
 </script>
 
-<dialog
-  bind:this={pane}
+<DrawerShell
+  bind:this={shell}
   id="detail-pane"
-  class:detail-pane={true}
-  class:is-drawer={true}
-  class:process-detail={subject === "process"}
-  tabindex="-1"
-  aria-label="Resource detail"
-  oncancel={handleCancel}
-  onkeydown={handleKeydown}
-  onclick={handleBackdropClick}
+  open={true}
+  manageOpener={false}
+  size="md"
+  dialogClass={`detail-pane is-drawer ${subject === "process" ? "process-detail" : ""}`}
+  headerClass={`detail-pane-heading ${workload !== null ? "process-inspector" : ""}`}
+  headerAriaLabel={process ? "Workload inspector" : group ? "Workload group inspector" : undefined}
+  scrollClass="detail-pane-scroll"
+  ariaLabel="Resource detail"
+  closeLabel="Close resource detail"
+  closeClass="detail-pane-close"
+  {onClose}
 >
-  <header class="detail-pane-heading" class:process-inspector={workload !== null}
-    aria-label={process ? "Workload inspector" : group ? "Workload group inspector" : undefined}>
+  <svelte:fragment slot="heading">
     {#if workload}
       <div class="inspector-title">
-        <ProcessIcon kind={identity?.icon ?? selectedWorkloadIconKind} child={identity?.isChild}
-          src={selectedWorkloadIconSrc} matched={selectedWorkloadIconMatched} systemTool={selectedSystemTool}/>
+        <ProcessIcon
+          kind={identity?.icon ?? selectedWorkloadIconKind}
+          child={identity?.isChild}
+          src={selectedWorkloadIconSrc}
+          matched={selectedWorkloadIconMatched}
+          systemTool={selectedSystemTool}
+        />
         <div>
-          <h2 class="identity-title-row"><strong title={process?.exe || process?.name || group?.label}>
-            {process ? displayProcessName(process.name) : group?.label}
-          </strong></h2>
+          <h2 class="identity-title-row">
+            <strong title={process?.exe || process?.name || group?.label}>
+              {process ? displayProcessName(process.name) : group?.label}
+            </strong>
+          </h2>
           <small>
             {#if process}
-              PID {process.pid}{inspectionCurrent && sequence === null ? " · " + processStatusLabel(process.status) : ""}
+              PID {process.pid}{inspectionCurrent && sequence === null
+                ? " · " + processStatusLabel(process.status)
+                : ""}
               {#if process.access_state !== "full"} · {accessLabel(process.access_state)} access{/if}
             {:else if group}
-              {processCountText(group.process_count)} · {displayGroupMetricValue(group.threads, group.quality.threads, group.coverage.threads, String)} threads
+              {processCountText(group.process_count)} · {displayGroupMetricValue(
+                group.threads,
+                group.quality.threads,
+                group.coverage.threads,
+                String,
+              )} threads
             {/if}
             {#if inspection?.status === "exited"} · {process ? "Exited" : "Inactive"}{/if}
           </small>
@@ -138,79 +117,112 @@
     {:else}
       <h2>{subject === "process" ? "Process" : "System details"}</h2>
     {/if}
-    <div class="detail-pane-actions">
-      {#if subject === "process"}
-        {#if onBackToGroup}
-          <button title="Back to group" aria-label="Back to group" type="button" onclick={() => onBackToGroup && changeDetail(onBackToGroup)}><ArrowLeft aria-hidden="true" size={19}/></button>
-        {:else}
-          <button title="System details" aria-label="System details" type="button" onclick={() => changeDetail(onShowSystem, true)}><Desktop aria-hidden="true" size={19}/></button>
-        {/if}
-        {#if workload}
-          <button type="button" aria-label={group ? "Copy workload group summary" : "Copy workload summary"}
-            title="Copy summary" onclick={onCopy}><Copy aria-hidden="true" size={18}/></button>
-        {/if}
-      {/if}
-      <button
-        class="detail-pane-close"
-        type="button"
-        aria-label="Close resource detail"
-        data-dialog-initial-focus
-        onclick={requestClose}
-      >
-        <X size={19} weight="bold" aria-hidden="true" />
-      </button>
-    </div>
-  </header>
+  </svelte:fragment>
 
-  <div class="detail-pane-scroll">
-    {#if telemetryStatus.state !== "live"}
-      <p class="detail-freshness" role="status">{telemetryStatus.label}. {telemetryStatus.detail}</p>
-    {/if}
+  <svelte:fragment slot="actions">
     {#if subject === "process"}
-      {#if inspectionError}<p class="detail-freshness" role="alert">{inspectionError}</p>
-      {:else if inspection?.status === "released"}<p class="detail-freshness" role="status">History expired. Showing the last reading.</p>{/if}
-      {#if copyStatus}<p class="copy-status" role={copyFailed ? "alert" : "status"}>{copyStatus}</p>{/if}
-      {#if workload && inspection}
-        {#key inspection.stable_id}
-          <InspectionChart
-            source={{ kind: "workload", points: inspection.history }}
-            bind:sequence
-            historyTruncated={inspection.history_truncated && inspection.retained_points === inspection.history.length}
-            current={inspectionCurrent}
-            {activeTheme}
-          />
-        {/key}
+      {#if onBackToGroup}
+        <button
+          class="ui-btn-icon"
+          title="Back to group"
+          aria-label="Back to group"
+          type="button"
+          onclick={() => onBackToGroup && changeDetail(onBackToGroup)}
+        >
+          <ArrowLeft aria-hidden="true" size={16} />
+        </button>
+      {:else}
+        <button
+          class="ui-btn-icon"
+          title="System details"
+          aria-label="System details"
+          type="button"
+          onclick={() => changeDetail(onShowSystem, true)}
+        >
+          <Desktop aria-hidden="true" size={16} />
+        </button>
       {/if}
-      {#if selectedWorkload?.kind === "process"}
-        <ProcessInspector
-          detail={selectedWorkload}
-          {processReadRate}
-          {processWriteRate}
-          {presentation}
-          {inspection}
-        />
-      {:else if selectedWorkload?.kind === "group"}
-        <GroupInspector
-          onInspectMember={(id) => changeDetail(() => onInspectMember(id))}
-          detail={selectedWorkload}
-          {inspection}
-          current={inspectionCurrent}
-          {detailMode}
-        />
-      {:else if !inspectionError}
-        <div class="empty-panel" role="status">
-          {inspectionLoading ? "Loading…" : inspection?.status === "evicted" ? "History expired." : "No recorded details."}
-        </div>
+      {#if workload}
+        <button
+          class="ui-btn-icon"
+          type="button"
+          aria-label={group ? "Copy workload group summary" : "Copy workload summary"}
+          title="Copy summary"
+          onclick={onCopy}
+        >
+          <Copy aria-hidden="true" size={16} />
+        </button>
       {/if}
-    {:else}
-      <InspectionChart
-        source={{ kind: "machine", points, interval: pollIntervalMs }}
-        bind:sequence
-        current={telemetryStatus.state === "live"}
-        {activeTheme}
-        onSelect={(metric) => mode = metric === "io" ? "disk" : metric}
-      />
-      <SystemDetail detailMode={mode} {snapshot} {points} {sequence} {pollIntervalMs} {activeTheme} {presentation} />
     {/if}
-  </div>
-</dialog>
+  </svelte:fragment>
+
+  {#if telemetryStatus.state !== "live"}
+    <p class="detail-freshness" role="status">{telemetryStatus.label}. {telemetryStatus.detail}</p>
+  {/if}
+  {#if subject === "process"}
+    {#if inspectionError}
+      <p class="detail-freshness" role="alert">{inspectionError}</p>
+    {:else if inspection?.status === "released"}
+      <p class="detail-freshness" role="status">History expired. Showing the last reading.</p>
+    {/if}
+    {#if copyStatus}
+      <p class="copy-status" class:is-error={copyFailed} role={copyFailed ? "alert" : "status"}>
+        {copyStatus}
+      </p>
+    {/if}
+    {#if workload && inspection}
+      {#key inspection.stable_id}
+        <InspectionChart
+          source={{ kind: "workload", points: inspection.history }}
+          bind:sequence
+          historyTruncated={inspection.history_truncated &&
+            inspection.retained_points === inspection.history.length}
+          current={inspectionCurrent}
+          {activeTheme}
+        />
+      {/key}
+    {/if}
+    {#if selectedWorkload?.kind === "process"}
+      <ProcessInspector
+        detail={selectedWorkload}
+        {processReadRate}
+        {processWriteRate}
+        {presentation}
+        {inspection}
+      />
+    {:else if selectedWorkload?.kind === "group"}
+      <GroupInspector
+        onInspectMember={(id) => changeDetail(() => onInspectMember(id))}
+        detail={selectedWorkload}
+        {inspection}
+        current={inspectionCurrent}
+        {detailMode}
+      />
+    {:else if !inspectionError}
+      <div class="empty-panel" role="status">
+        {inspectionLoading
+          ? "Loading…"
+          : inspection?.status === "evicted"
+            ? "History expired."
+            : "No recorded details."}
+      </div>
+    {/if}
+  {:else}
+    <InspectionChart
+      source={{ kind: "machine", points, interval: pollIntervalMs }}
+      bind:sequence
+      current={telemetryStatus.state === "live"}
+      {activeTheme}
+      onSelect={(metric) => (mode = metric === "io" ? "disk" : metric)}
+    />
+    <SystemDetail
+      detailMode={mode}
+      {snapshot}
+      {points}
+      {sequence}
+      {pollIntervalMs}
+      {activeTheme}
+      {presentation}
+    />
+  {/if}
+</DrawerShell>
