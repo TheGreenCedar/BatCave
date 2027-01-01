@@ -21,7 +21,7 @@ jobs:
     if: ${{ ! inputs.publish }}
     uses: TheGreenCedar/LinuxRelease/.github/workflows/apt-prepare.yml@1add2f5d592fd69c64a251ce5f370dd35dc6c09d # LinuxRelease APT v1
     with:
-      version: ${{ inputs.version || '0.3.0-1' }}
+      version: ${{ inputs.version || '0.3.0-2' }}
       publish: false
   release:
     if: >-
@@ -35,3 +35,4 @@ jobs:
     with:
       version: ${{ inputs.version }}
       publish: true
+    secrets: inherit
