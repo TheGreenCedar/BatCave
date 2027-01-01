@@ -1,17 +1,17 @@
 Package: batcave-monitor
 Architecture: amd64
-Version: 0.2.3-1~trixie
+Version: 0.3.0-2~trixie
 Priority: optional
 Section: utils
 Maintainer: TheGreenCedar <TheGreenCedar@users.noreply.github.com>
-Installed-Size: 18108
-Depends: libc6 (>= 2.39), libcairo2 (>= 1.10.0), libdbus-1-3 (>= 1.10), libgcc-s1 (>= 4.2), libgdk-pixbuf-2.0-0 (>= 2.36.9), libglib2.0-0t64 (>= 2.66.0), libgtk-3-0t64 (>= 3.21.5), libjavascriptcoregtk-4.1-0, libsoup-3.0-0 (>= 3.0.3), libwebkit2gtk-4.1-0 (>= 2.41.90), hicolor-icon-theme, libayatana-appindicator3-1
-Filename: pool/main/b/batcave-monitor/batcave-monitor_0.2.3-1~trixie_amd64.deb
-Size: 5021756
-MD5sum: 7901b244834cfdedea918c2348387903
-SHA1: 3c2b3b92be961c9eb4bf9480f534e88944b4e006
-SHA256: a1872b05b4a07da7bd39789c43cf591e838327235cefac3b2107d7939d39168b
-SHA512: 7a535f0b551116d4b3c3f4c8f8c189dcb6ce1a6cd06689095f2818ed9c095aafc8ab21ebb85db06072f72df06c118313d01e2a464773d8b2d6f0ad72bceb57da
+Installed-Size: 17920
+Depends: libc6 (>= 2.39), libcairo2 (>= 1.10.0), libdbus-1-3 (>= 1.10), libgcc-s1 (>= 4.2), libgdk-pixbuf-2.0-0 (>= 2.36.9), libglib2.0-0t64 (>= 2.66.0), libgtk-3-0t64 (>= 3.21.5), libjavascriptcoregtk-4.1-0, libsoup-3.0-0 (>= 3.0.3), libwebkit2gtk-4.1-0 (>= 2.39.91), hicolor-icon-theme, libayatana-appindicator3-1
+Filename: pool/main/b/batcave-monitor/batcave-monitor_0.3.0-2~trixie_amd64.deb
+Size: 4972880
+MD5sum: 7f2f4075d083bb929b26d451e415433a
+SHA1: a779f15a37bbc50a26e59ba6c6deb828c6216855
+SHA256: 5d4a3e5000d272d7ed9f6c03d2e46ff70bb2b37dcd052c89098d9a3d63f49ddc
+SHA512: be6a02950eb23c64174eac36bbaa9297862a39336413b8a3b6296a1af5051e7d6dd3a2550db67710f5f2a9dc57cb35a11424b9416bd18bcb0a55793080dbc1c1
 Homepage: https://github.com/TheGreenCedar/BatCave
 Description: Trace resource usage spikes to individual processes
  Inspect local CPU, memory, disk and network activity, including recent history.

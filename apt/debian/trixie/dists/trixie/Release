@@ -1,13 +1,13 @@
 Architectures: amd64
 Codename: trixie
 Components: main
-Date: Sun, 20 Dec 2026 13:46:56 +0000
+Date: Fri, 01 Jan 2027 07:06:06 +0000
 Label: BatCave
 Origin: BatCave
 Suite: trixie
 MD5Sum:
- 9311247d6814ee9d9031d86501d8fe0a             1198 main/binary-amd64/Packages
- eee7549e30fe66d862c6a78b6f832583              762 main/binary-amd64/Packages.gz
+ 51171316e22eac1fdf2b9c23b3762933             1198 main/binary-amd64/Packages
+ 324337066260625ad2f640a161931f4d              763 main/binary-amd64/Packages.gz
  5d173b7e18c2283d109722ddcff1aac9             1497 main/dep11/Components-amd64.yml
  beb4df9f0831fd61d564791784f77a42              730 main/dep11/Components-amd64.yml.gz
  0c2ed55fbb85a261fe77f29bc9d53f15            20480 main/dep11/icons-128x128.tar
@@ -15,8 +15,8 @@ MD5Sum:
  3b8f9ae8014aaa24a29889cd9036e891            10240 main/dep11/icons-64x64.tar
  4aa78307fceab393a1ff4a53352fccbe             4908 main/dep11/icons-64x64.tar.gz
 SHA1:
- 4fa4450830162079dbafed5f6ea8e0b5a1e0ff7a             1198 main/binary-amd64/Packages
- 943dd7e530afe27efe4315caa1fa59426ec478e4              762 main/binary-amd64/Packages.gz
+ 3f1f20d99201a6a9e86b81a083962aa2892a7ff3             1198 main/binary-amd64/Packages
+ e8dce05e76048119db145a3e1a7cd66662575573              763 main/binary-amd64/Packages.gz
  499738e231055cb12685c121e429a80747070e02             1497 main/dep11/Components-amd64.yml
  329562a5ed1d018638cd9439cba1b85cdd2ff1a2              730 main/dep11/Components-amd64.yml.gz
  152913ccc47d7d1a3cbefb5e7e82e3b1292ced88            20480 main/dep11/icons-128x128.tar
@@ -24,8 +24,8 @@ SHA1:
  a59b39eda27056fa0aa3066e4ad35d32ceecab07            10240 main/dep11/icons-64x64.tar
  9a544f49ff5359072a86eec4f2742ff886aa856e             4908 main/dep11/icons-64x64.tar.gz
 SHA256:
- b579bd5ef6f547d7475a42e1c0bb241c1fae143baafbca8e892086b59044b934             1198 main/binary-amd64/Packages
- 46b5606f4970c57a9cec49692ab1fa54a5ad6ec7a6ea84bc3be187df71f825fe              762 main/binary-amd64/Packages.gz
+ 248eb4c58359f679198831eff3ff05266ed0744d7c1f92140ce368eac2403094             1198 main/binary-amd64/Packages
+ 6d0272dcc8869bf51fccb7cf61b6c5da930e048a55c4ae2f2960426bc3e4e6f3              763 main/binary-amd64/Packages.gz
  d6adb9c80f669769b19d4ccdaffd3eeb5b2b13f408ba99c4757ebad8c70c30fd             1497 main/dep11/Components-amd64.yml
  61d50fd7e527022d4591dae6d9309965d3c53672f6503ab11d10ee3da8dc5eab              730 main/dep11/Components-amd64.yml.gz
  5eb155b3bebd88c50daf6fdad8aba3f1bd574992c1a1ba9003fa48d4a75001cd            20480 main/dep11/icons-128x128.tar
@@ -33,8 +33,8 @@ SHA256:
  6a2b63fc2c85bcef982405d67323a774b56fcba92518f20f05b68839900a9090            10240 main/dep11/icons-64x64.tar
  c8c720384ce87d0fcb75cacefd75348f40cfcf4ba0bd5863255db669f6ba9d4a             4908 main/dep11/icons-64x64.tar.gz
 SHA512:
- 9d2cf33e1ab604282a10e4586790c02837458caa12988bb432ddd44ce5d7e190920a94bc39a5f173c47673b235dd10f655c7fa2f155847d35a9ff989ebf30d39             1198 main/binary-amd64/Packages
- b3b4c98da12cd95f99295e5d5d1b911e7382d1896eca14bdaa1c5d9603021012c5a9422d85aeb467d007e9df05da6a0dc3cc336a9113f7bf6507d9cb87c9d782              762 main/binary-amd64/Packages.gz
+ 5a9ee877d2a83f5ea01b890e04a33349003003c1e30af66081e908b21e3a09fbf966702a0e5a313367fe5cae13b817ee2e58a69d7fc9b1725896675daeae3895             1198 main/binary-amd64/Packages
+ e98d476869ef7c67a216ec65a34f02b48cb8a88b8a6317e612893eb425a618a7a7903ab8fb4f7e15bb618fe90a6ed932b04727038a443d3494c235565190a04d              763 main/binary-amd64/Packages.gz
  a1aec99caeab742c340e8d4a44f0ed1b95382ee936a7dbca69e5c2cbc3b653bc1a206a28fa2fb9bd1563a10879de2ebdce4eb742f06f645b7be3e568e0c6ae18             1497 main/dep11/Components-amd64.yml
  c7fcf22d99e0681466745991ad2c2e6a49d230d24374fcac274ebe89de61041e91f1ce667bacbf54bd7069fb152c1e4cb2c98051757a92b95ec8f7d16a2ed3d3              730 main/dep11/Components-amd64.yml.gz
  dff79714e756b04253559408a08eee88891ab6c2b84dafeaf46cbe38e645143d54a2a544ea9a29f04d14d668c5679174ce5b752edf424c41ac75300729fa47b3            20480 main/dep11/icons-128x128.tar
