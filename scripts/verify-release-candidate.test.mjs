@@ -24,7 +24,7 @@ import {
 } from "./verify-release-candidate.mjs";
 
 const sourceSha = "0123456789abcdef0123456789abcdef01234567";
-const stableTag = "v0.3.0";
+const stableTag = "v0.4.0";
 
 function digest(contents) {
   return `sha256:${crypto.createHash("sha256").update(contents).digest("hex")}`;
@@ -134,15 +134,15 @@ test("accepts primary-only trust only for the exact approved WebView payload", (
   assert.equal(validateWindowsSigningInventory(signing, tag, sourceSha, contractAssets(tag)), signing);
 });
 
-test("binds 0.2.3 to the reviewed Microsoft helper without changing 0.2.2 or future tags", () => {
+test("binds 0.2.3 and 0.3.0 to the reviewed Microsoft helper without changing 0.2.2 or future tags", () => {
   const reviewed = "sha256:baa78c71c5615533a1ee0c4d2ca2ea3fd24dae01965f9033ac530a61b5aa93a0";
-  for (const tag of ["v0.2.2", "v0.2.3", "v0.2.4"]) {
+  for (const tag of ["v0.2.2", "v0.2.3", "v0.3.0", "v0.3.1"]) {
     const signing = windowsSigningFixture(tag);
     const helper = signing.files.find(({ name }) => name === "MicrosoftEdgeWebview2Setup.exe");
     helper.sha256 = reviewed;
     helper.signtool_policy = "pa_primary_0";
     const verify = () => validateWindowsSigningInventory(signing, tag, sourceSha, contractAssets(tag));
-    if (tag !== "v0.2.3") {
+    if (tag !== "v0.2.3" && tag !== "v0.3.0") {
       assert.throws(verify, /not fully verified/u);
       continue;
     }
@@ -282,17 +282,17 @@ test("declares the exact stable and prerelease release matrices", () => {
     [
       "batcave-monitor.exe",
       "batcave-monitor-cli.exe",
-      "BatCave.Monitor_0.3.0_x64-setup.exe",
-      "BatCave.Monitor_0.3.0_x64-setup.exe.sig",
-      "BatCave.Monitor_0.3.0_amd64.deb",
-      "BatCave.Monitor_0.3.0_amd64.AppImage",
-      "BatCave.Monitor_0.3.0_amd64.AppImage.sig",
-      "BatCave.Monitor_0.3.0_aarch64.dmg",
+      "BatCave.Monitor_0.4.0_x64-setup.exe",
+      "BatCave.Monitor_0.4.0_x64-setup.exe.sig",
+      "BatCave.Monitor_0.4.0_amd64.deb",
+      "BatCave.Monitor_0.4.0_amd64.AppImage",
+      "BatCave.Monitor_0.4.0_amd64.AppImage.sig",
+      "BatCave.Monitor_0.4.0_aarch64.dmg",
       "BatCave.Monitor.app.tar.gz",
       "BatCave.Monitor.app.tar.gz.sig",
       "latest.json",
       "SHA256SUMS.txt",
-      "BatCave-v0.3.0-provenance.json",
+      "BatCave-v0.4.0-provenance.json",
     ],
   );
   assert.ok(prerelease.roles.some(({ name }) => name === "BatCave.Monitor_0.3.0-rc.1_amd64.deb"));
@@ -340,7 +340,7 @@ test("validates the exact pre-attestation phase without weakening the 13-role co
         "pre-attestation candidate",
         RELEASE_ASSET_PHASE.PreAttestation,
       ),
-    /unexpected asset BatCave-v0\.3\.0-provenance\.json/,
+    /unexpected asset BatCave-v0\.4\.0-provenance\.json/,
   );
   assert.throws(
     () =>
@@ -556,7 +556,7 @@ test("inventory CLI retains signing-only evidence and rejects a missing selected
     fs.mkdirSync(assets);
     for (const { name } of contractAssets(tag)) fs.writeFileSync(path.join(assets, name), assetContents(name));
     const signing = windowsSigningFixture(tag);
-    if (tag === "v0.2.3") {
+    if (tag === "v0.2.3" || tag === "v0.3.0") {
       signing.files.find(({ name }) => name === "MicrosoftEdgeWebview2Setup.exe").sha256 =
         "sha256:baa78c71c5615533a1ee0c4d2ca2ea3fd24dae01965f9033ac530a61b5aa93a0";
     }
