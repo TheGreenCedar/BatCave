@@ -26,6 +26,7 @@ const webviewException = JSON.parse(
 const webviewDigests = new Map([
   ["v0.2.2", "aa0d34bc63ae42c4f6164c2ee6ecfdf573004a2d073234ef23394a8d8ada2577"],
   ["v0.2.3", webviewException.sha256],
+  ["v0.3.0", webviewException.sha256],
 ]);
 
 function exactObjectKeys(value, expected, owner) {
@@ -230,7 +231,7 @@ export function validateWindowsSigningInventory(inventory, tag, sourceSha, asset
     const pinnedHelper = helper && approvedDigest && record.sha256 === `sha256:${approvedDigest}`;
     const pinnedPrimarySignature = pinnedHelper && record.signtool_policy === "pa_primary_0";
     if (
-      (helper && tag === "v0.2.3" && !pinnedHelper) ||
+      (helper && (tag === "v0.2.3" || tag === "v0.3.0") && !pinnedHelper) ||
       record.authenticode_status !== "valid" ||
       (record.signtool_policy !== "pa_all" && !pinnedPrimarySignature)
     ) {
